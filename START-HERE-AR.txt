@@ -1,0 +1,11 @@
+Design Studio — ابدأ من هنا
+
+1) ثبّت Node.js 20+ وDocker Desktop.
+2) شغّل Docker Desktop.
+3) افتح setup-design-studio.bat لأول مرة.
+4) افتح http://localhost:3000 بعد اكتمال الإعداد.
+5) بعد ذلك استخدم run-design-studio.bat للتشغيل المعتاد.
+
+دليل التشغيل السريع وتجربة أول صورة PNG: QUICK-START-AR.md
+دليل كامل: README-AR.md
+مهم: ميزات AI تحتاج مفتاح API، وواجهة التطبيق ليست مترجمة بالكامل للعربية بعد.

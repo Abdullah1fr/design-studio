@@ -1,0 +1,36 @@
+DESIGN STUDIO — THIRD-PARTY SOURCE LINKS
+روابط المصادر الرسمية للمراجعة — 10 نوفمبر 2026
+
+1) Canvix — أساس Design Studio
+GitHub: https://github.com/mir-ashiq/canvix
+ZIP: https://github.com/mir-ashiq/canvix/archive/refs/heads/main.zip
+الحالة: أساس المشروع الحالي. قارن ملفات هذه النسخة بملفات Canvix الأصلية وحدد التعديلات.
+
+2) ComfyUI — محرك توليد مستقل
+GitHub: https://github.com/Comfy-Org/ComfyUI
+ZIP: https://github.com/Comfy-Org/ComfyUI/archive/refs/heads/master.zip
+الحالة: خدمة مستقلة يُفترض الاتصال بها عبر API بعد إعدادها. الأرشيف لا يتضمن أوزان النماذج الكبيرة.
+
+3) Doory — مرجع لوظائف محرر متقدمة
+GitHub: https://github.com/shaongitbd/doory
+ZIP: https://github.com/shaongitbd/doory/archive/refs/heads/main.zip
+الحالة: لم يتم دمجه بالكامل. ترخيص Attribution Assurance License يتطلب نسبة فضل بارزة عند التوزيع الثنائي.
+
+4) OpenDesign — مرجع للـ API وAgent Mode والقوالب
+GitHub: https://github.com/clawnify/OpenDesign
+ZIP: https://github.com/clawnify/OpenDesign/archive/refs/heads/main.zip
+الحالة: لم يتم دمجه بالكامل. ترخيص MIT.
+
+5) Wishwa — مرجع لتأثيرات الصور والتحرير
+GitHub: https://github.com/wishissue/wishwa
+ZIP: https://github.com/wishissue/wishwa/archive/refs/heads/main.zip
+الحالة: لم يتم دمجه بالكامل. ترخيص MIT.
+
+تنبيه:
+هذه الروابط لتحديد مواقع الأكواد الأصلية التي تمت دراستها/تحميلها. لا تعني أن جميع المشاريع مدمجة داخل Design Studio. المشروع الحالي مبني أساسًا على Canvix. يجب مراجعة أحدث commit والـ LICENSE قبل إعادة استخدام أي كود.
+
+Lemo-Opuscar (مرشح لمحرك Video Studio، لم يُدمج محركه بعد)
+المصدر: https://github.com/lemomo-ai/lemo-opuscar
+الترخيص: كود المستودع MIT؛ أفلام العرض والصور الثابتة CC BY 4.0؛ الأصول الخارجية لها تراخيص منفصلة. يجب الاحتفاظ بإشعار MIT، ونسب أفلام العرض إلى LemoLab عند إعادة استخدامها، وعدم إعادة استخدام المسارات الصوتية الستة المستثناة من CC BY.
+الحالة: تمت مراجعة README وTECHNIQUE وcore/README وLICENSE. هذه مراجعة معمارية فقط، وليست إعلانًا عن دمج المحرك أو اختبار الرندر.
+التفاصيل: docs/VIDEO-STUDIO-LEMO-INTEGRATION-AR.md
