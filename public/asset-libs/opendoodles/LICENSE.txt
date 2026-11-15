@@ -1,0 +1,15 @@
+Open Doodles — by Pablo Stanley
+Source:  https://www.opendoodles.com/
+License: CC0 1.0 Universal (public-domain dedication)
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+Per https://opendoodles.com/about the illustrations are free for commercial and
+personal use, no credit required, and may be copied, edited, remixed, shared or
+redrawn for any purpose. Attribution is not required (but appreciated).
+
+Included: the .svg files of the Illustrations, Compositions, Templates and
+Website Example folders, cleaned (XML prolog, generator comments, <title>/<desc>
+and inter-tag whitespace removed). The .psd/.ai/.sketch sources and the PNG/GIF
+previews are not shipped.
+Note: the "layouts" category uses Avenir Next / SF Pro for its text; on systems
+without those fonts the browser falls back to a default sans-serif.
