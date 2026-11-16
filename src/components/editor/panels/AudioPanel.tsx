@@ -22,10 +22,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, Info, Loader2, Mic, Plus, Search, Square, Volume2 } from 'lucide-react'
 import { PanelShell } from './panel-shell'
 import { LibrarySoundsSection } from './LibrarySoundsSection'
-import { addSfxToCanvas, addStockSound } from '../add-element'
+import { TopPicksSection } from './TopPicksSection'
+import { addLibrarySound, addSfxToCanvas, addStockSound } from '../add-element'
 import { SFX_CATEGORIES, SFX_PACK, sfxUrl, type SfxCategory } from '@/lib/assets/sfx-pack'
 import { playSfx } from '@/lib/sfx'
 import { useStockSound } from '@/hooks/use-stock-sound'
+import { useSoundLibrary } from '@/hooks/use-sound-library'
+import { useLibraryPlayer } from '@/hooks/use-library-player'
+import type { LibraryEntry } from '@/lib/library/client'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
 
@@ -53,6 +57,9 @@ export function AudioPanel() {
   const [error, setError] = useState<SearchError | null>(null)
   const [busyTile, setBusyTile] = useState<string | null>(null)
   const [insertingSfx, setInsertingSfx] = useState<string | null>(null)
+  const lib = useSoundLibrary()
+  const player = useLibraryPlayer()
+  const [addingLib, setAddingLib] = useState<string | null>(null)
 
   // ── voiceover state ──
   const [recording, setRecording] = useState(false)
@@ -121,6 +128,25 @@ export function AudioPanel() {
       toast({ title: 'Could not add the sound', description: err instanceof Error ? err.message : 'Try again.' })
     } finally {
       setInsertingSfx(null)
+    }
+  }
+
+  const insertLib = async (it: LibraryEntry) => {
+    if (addingLib) return
+    setAddingLib(it.id)
+    try {
+      await addLibrarySound(it)
+      toast({
+        title: 'Sound added',
+        description:
+          it.license === 'unverified'
+            ? 'Licence not verified for this one — check before publishing.'
+            : `${it.pack || 'Library'} — ${it.license}`,
+      })
+    } catch (err) {
+      toast({ title: 'Could not add the sound', description: err instanceof Error ? err.message : 'Try again.' })
+    } finally {
+      setAddingLib(null)
     }
   }
 
@@ -211,58 +237,87 @@ export function AudioPanel() {
   return (
     <PanelShell title="Audio" subtitle="Sound library, Freesound search and voiceover">
       <div className="space-y-5 p-3">
-        {/* ── 1. offline pack ── */}
-        <section aria-label="Sound library">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-white/50">Sound library</h4>
-            <span className="text-[10px] text-white/40">16 CC0 sounds · works offline</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {(['all', 'transitions', 'impacts', 'ui', 'musical'] as const).map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={cn(
-                  'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
-                  cat === c ? 'bg-[#7630D7] text-white' : 'bg-white/5 text-white/60 hover:bg-white/10',
-                )}
-                aria-pressed={cat === c}
-              >
-                {c === 'all' ? 'All' : SFX_CATEGORIES[c]}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-1.5" data-testid="sfx-grid">
-            {pack.map((s) => (
-              <div
-                key={s.id}
-                className="group flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2 hover:border-[#7630D7]/60"
-              >
-                <button
-                  onClick={() => playSfx(s.id)}
-                  title={`Play ${s.label}`}
-                  aria-label={`Play ${s.label}`}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-white/70 transition-colors hover:bg-[#7630D7]/40 hover:text-white"
-                >
-                  <Volume2 size={14} />
-                </button>
-                <button
-                  onClick={() => void insertSfx(s.id)}
-                  disabled={insertingSfx === s.id}
-                  title={`${s.hint} — add to the page`}
-                  className="flex min-w-0 flex-1 flex-col items-start text-left disabled:opacity-50"
-                >
-                  <span className="w-full truncate text-[12px] font-medium text-white/85">{s.label}</span>
-                  <span className="w-full truncate text-[10px] text-white/40">{s.seconds}s · {s.hint}</span>
-                </button>
-                {insertingSfx === s.id && <Loader2 size={13} className="shrink-0 animate-spin text-white/50" />}
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* ── 1. top picks + catalogue (private GitHub library) ── */}
+        {lib.kind === 'loading' && (
+          <section aria-label="Loading sounds" data-testid="library-loading">
+            <div className="h-3 w-24 animate-pulse rounded bg-white/10" />
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-[52px] animate-pulse rounded-xl bg-white/[0.04]" />
+              ))}
+            </div>
+          </section>
+        )}
 
-        {/* ── 1b. private sound catalogue (GitHub library) ── */}
-        <LibrarySoundsSection />
+        {lib.kind === 'ready' && (
+          <>
+            <TopPicksSection items={lib.items} player={player} adding={addingLib} onAdd={(e) => void insertLib(e)} />
+            <LibrarySoundsSection items={lib.items} player={player} adding={addingLib} onAdd={(e) => void insertLib(e)} />
+          </>
+        )}
+
+        {/* fallback: the catalogue is unreachable → the built-in 16-sound pack */}
+        {lib.kind === 'error' && (
+          <>
+            <p className="flex items-start gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 p-2.5 text-[11px] leading-relaxed text-amber-200/90" data-testid="library-error">
+              <Info size={13} className="mt-0.5 shrink-0" />
+              <span>
+                {lib.code === 'NO_TOKEN'
+                  ? 'The sound catalogue is not connected on this server yet — showing the built-in sounds.'
+                  : `Sound catalogue unavailable (${lib.message}) — showing the built-in sounds.`}
+              </span>
+            </p>
+            {/* ── 1. offline pack ── */}
+            <section aria-label="Sound library">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-white/50">Sound library</h4>
+                <span className="text-[10px] text-white/40">16 CC0 sounds · works offline</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {(['all', 'transitions', 'impacts', 'ui', 'musical'] as const).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setCat(c)}
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      cat === c ? 'bg-[#7630D7] text-white' : 'bg-white/5 text-white/60 hover:bg-white/10',
+                    )}
+                    aria-pressed={cat === c}
+                  >
+                    {c === 'all' ? 'All' : SFX_CATEGORIES[c]}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5" data-testid="sfx-grid">
+                {pack.map((s) => (
+                  <div
+                    key={s.id}
+                    className="group flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2 hover:border-[#7630D7]/60"
+                  >
+                    <button
+                      onClick={() => playSfx(s.id)}
+                      title={`Play ${s.label}`}
+                      aria-label={`Play ${s.label}`}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-white/70 transition-colors hover:bg-[#7630D7]/40 hover:text-white"
+                    >
+                      <Volume2 size={14} />
+                    </button>
+                    <button
+                      onClick={() => void insertSfx(s.id)}
+                      disabled={insertingSfx === s.id}
+                      title={`${s.hint} — add to the page`}
+                      className="flex min-w-0 flex-1 flex-col items-start text-left disabled:opacity-50"
+                    >
+                      <span className="w-full truncate text-[12px] font-medium text-white/85">{s.label}</span>
+                      <span className="w-full truncate text-[10px] text-white/40">{s.seconds}s · {s.hint}</span>
+                    </button>
+                    {insertingSfx === s.id && <Loader2 size={13} className="shrink-0 animate-spin text-white/50" />}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
 
         {/* ── 2. Freesound search ── */}
         <section aria-label="Freesound search">

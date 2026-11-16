@@ -96,3 +96,19 @@ describe('filterLibrary', () => {
     expect(filterLibrary(items, '', 'all')).toHaveLength(2)
   })
 })
+
+describe('top picks', () => {
+  it('resolves picks in order and skips ids the catalogue lacks', async () => {
+    const { TOP_PICKS, resolveTopPicks } = await import('./top-picks')
+    expect(TOP_PICKS).toHaveLength(20)
+    expect(new Set(TOP_PICKS.map((p) => p.id)).size).toBe(20)
+    const items = parseManifest('sounds', {
+      items: [
+        { id: TOP_PICKS[3].id, name: 'x', file: 'files/whoosh/a.mp3' },
+        { id: TOP_PICKS[0].id, name: 'y', file: 'files/whoosh/b.mp3' },
+        { id: 'not-a-pick', name: 'z', file: 'files/whoosh/c.mp3' },
+      ],
+    }).items
+    expect(resolveTopPicks(items).map((p) => p.entry.id)).toEqual([TOP_PICKS[0].id, TOP_PICKS[3].id])
+  })
+})
