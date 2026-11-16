@@ -21,6 +21,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, Info, Loader2, Mic, Plus, Search, Square, Volume2 } from 'lucide-react'
 import { PanelShell } from './panel-shell'
+import { LibrarySoundsSection } from './LibrarySoundsSection'
 import { addSfxToCanvas, addStockSound } from '../add-element'
 import { SFX_CATEGORIES, SFX_PACK, sfxUrl, type SfxCategory } from '@/lib/assets/sfx-pack'
 import { playSfx } from '@/lib/sfx'
@@ -259,6 +260,9 @@ export function AudioPanel() {
             ))}
           </div>
         </section>
+
+        {/* ── 1b. private sound catalogue (GitHub library) ── */}
+        <LibrarySoundsSection />
 
         {/* ── 2. Freesound search ── */}
         <section aria-label="Freesound search">

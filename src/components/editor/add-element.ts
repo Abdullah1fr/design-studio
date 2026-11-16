@@ -514,6 +514,37 @@ export async function addSfxToCanvas(id: string): Promise<void> {
 }
 
 /**
+ * Content library: insert a sound from the private sound catalogue
+ * (GitHub repo behind /api/library/sounds). The file is fetched
+ * through the same-origin proxy, then rides the shared audio insert
+ * (quota, dedupe, analysis). The credit carries the entry's pack /
+ * author / licence — "unverified" is kept as written so it is never
+ * mistaken for a cleared licence.
+ */
+export async function addLibrarySound(entry: {
+  id: string
+  name: string
+  file: string
+  license: string
+  pack: string
+  author: string
+  url: string
+}): Promise<void> {
+  const { libraryFileUrl } = await import('@/lib/library/client')
+  const blob = await fetch(libraryFileUrl('sounds', entry.file)).then((r) => {
+    if (!r.ok) throw new Error(`Could not load the sound (${r.status}).`)
+    return r.blob()
+  })
+  const ext = entry.file.slice(entry.file.lastIndexOf('.') + 1) || 'mp3'
+  await addAudioBlob(blob, `${entry.name}.${ext}`, {
+    provider: entry.pack || 'Sound library',
+    author: entry.author || 'Unknown',
+    license: entry.license,
+    url: entry.url,
+  })
+}
+
+/**
  * Sound wave: persist a voiceover recording (MediaRecorder blob
  * from the Audio panel) through the shared audio insert path.
  * Carries the "recorded by the author" credit block.

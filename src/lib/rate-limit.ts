@@ -48,6 +48,8 @@ export type RateLimitBucket =
   | 'icons:search'
   | 'templates:fill'
   | 'comfyui:generate'
+  | 'library:manifest'
+  | 'library:file'
 
 export interface RateLimitConfig {
   /** window length in milliseconds */
@@ -103,6 +105,11 @@ export const RATE_LIMITS: Record<RateLimitBucket, RateLimitConfig> = {
   'templates:fill': { windowMs: 60_000, max: 30 },
   // ComfyUI generation is GPU-expensive; keep requests intentionally low.
   'comfyui:generate': { windowMs: 60_000, max: 4 },
+  // content libraries (private GitHub repos behind a server proxy): the
+  // catalogue is one small request per panel open; files are one per
+  // audition/insert, and a scroll of thumbnails can burst — generous caps
+  'library:manifest': { windowMs: 60_000, max: 60 },
+  'library:file': { windowMs: 60_000, max: 600 },
 }
 
 export function rateLimitsDisabled(): boolean {
