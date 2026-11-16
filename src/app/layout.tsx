@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { TranslateSafe } from "@/components/TranslateSafe";
 
 export const metadata: Metadata = {
   title: "Design Studio — استوديو التصميم",
@@ -50,6 +51,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased bg-background text-foreground">
+        <TranslateSafe />
         {children}
         <Toaster />
       </body>

@@ -49,19 +49,19 @@ export function CanvasContextMenu({ state, onClose }: { state: ContextMenuState;
   const store = useEditorStore()
 
   useEffect(() => {
-    const close = () => onClose()
+    const onDown = (e: Event) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    const onWheel = () => onClose()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    // close on any click outside / scroll / resize
-    window.addEventListener('mousedown', (e) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close()
-    }, { once: true, capture: true })
-    window.addEventListener('wheel', close, { once: true, capture: true })
-    window.addEventListener('keydown', onKey, { once: true })
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('wheel', onWheel, { capture: true, passive: true })
+    window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('mousedown', close, { capture: true })
-      window.removeEventListener('wheel', close, { capture: true })
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('wheel', onWheel, true)
       window.removeEventListener('keydown', onKey)
     }
   }, [onClose])

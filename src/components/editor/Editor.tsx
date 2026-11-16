@@ -27,6 +27,7 @@ import { AppsPanel } from './panels/AppsPanel'
 import { BackgroundPanel } from './panels/BackgroundPanel'
 import { LayersPanel } from './panels/LayersPanel'
 import { captureThumbnail, canvasBridge } from './canvas/canvas-bridge'
+import { isTypingTarget } from '@/lib/is-typing'
 import { CropDialog } from './CropDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useCollab } from '@/hooks/use-collab'
@@ -245,12 +246,7 @@ export default function Editor() {
 
   // ── keyboard shortcuts ─────────────────────────────────────
   useEffect(() => {
-    const isTyping = () => {
-      const el = document.activeElement
-      if (!el) return false
-      const tag = el.tagName
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable
-    }
+    const isTyping = () => isTypingTarget()
 
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey
@@ -379,12 +375,7 @@ export default function Editor() {
   //   3. otherwise the internal clipboard (same-tab latency path)
   // Read-only designs never paste; typing surfaces keep their default.
   useEffect(() => {
-    const isTyping = () => {
-      const el = document.activeElement
-      if (!el) return false
-      const tag = el.tagName
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable
-    }
+    const isTyping = () => isTypingTarget()
     const onPaste = (e: ClipboardEvent) => {
       if (isTyping()) return
       const state = useEditorStore.getState()

@@ -1283,7 +1283,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           // (identical rule to the server-side PUT merge → convergence).
           next = mergePages(pages, replaced)
           const currentPage = Math.min(get().currentPage, next.length - 1)
-          set({ pages: next, currentPage, selectedIds: [], version: version + 1, dirty: true })
+          const alive = new Set((next[currentPage]?.elements ?? []).map((e) => e.id))
+          const keepSel = get().selectedIds.filter((id) => alive.has(id))
+          set({ pages: next, currentPage, selectedIds: keepSel, version: version + 1, dirty: true })
           const w = Number(payload.width)
           const h = Number(payload.height)
           if (Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0) set({ width: w, height: h })

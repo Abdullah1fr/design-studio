@@ -663,11 +663,17 @@ export default function CanvasStage() {
   const handleContextMenu = (e: KonvaEventObject<PointerEvent>) => {
     e.evt.preventDefault()
     if (editingMode !== 'editing') return
-    const target = e.target
-    const isElement = target.name() === 'cv-element'
-    if (isElement) {
-      const id = target.id()
-      if (id && !selectedIds.includes(id)) setSelection([id])
+    // Konva reports the deepest shape under the pointer, not the Group that
+    // carries the element id. Walk up to the owning element.
+    const pageIds = new Set(page.elements.map((el) => el.id))
+    let node: Konva.Node | null = e.target
+    let ownerId: string | null = null
+    while (node && node.getType?.() !== 'Stage') {
+      if (node.name() === 'cv-element' && pageIds.has(node.id())) ownerId = node.id()
+      node = node.getParent()
+    }
+    if (ownerId) {
+      if (!selectedIds.includes(ownerId)) setSelection([ownerId])
       setCtxMenu({ x: e.evt.clientX, y: e.evt.clientY, kind: 'element' })
     } else {
       clearSelection()

@@ -536,12 +536,42 @@ export async function addLibrarySound(entry: {
     return r.blob()
   })
   const ext = entry.file.slice(entry.file.lastIndexOf('.') + 1) || 'mp3'
-  await addAudioBlob(blob, `${entry.name}.${ext}`, {
+  const name = `${entry.name}.${ext}`
+  const credit = {
     provider: entry.pack || 'Sound library',
     author: entry.author || 'Unknown',
     license: entry.license,
     url: entry.url,
+  }
+  // Fast path: the sound appears on the canvas as soon as it is decoded
+  // (local, ~100 ms). The slow part — chunked upload to the media store —
+  // runs in the background and then swaps the element's src to the durable
+  // /api/media id, so exports and shared links keep working.
+  const { uploadMediaFile, mediaSrc } = await import('@/lib/media/media-client')
+  const { analyzeAudioFile } = await import('@/lib/media/decode')
+  const { createAudioElement } = await import('@/lib/types')
+  const file = new File([blob], name, { type: blob.type || 'audio/mpeg' })
+  const analysis = await analyzeAudioFile(file)
+  const store = useEditorStore.getState()
+  const w = Math.min(520, Math.max(360, store.width * 0.55))
+  const pos = placement(w, 96, store.pages[store.currentPage].elements.length)
+  const el = createAudioElement(libraryFileUrl('sounds', entry.file), name.replace(/\.[^.]+$/, '').slice(0, 60), analysis.duration, {
+    ...pos,
+    width: Math.round(w),
+    height: 96,
+    peaks: analysis.peaks,
+    bpm: analysis.bpm,
+    beats: analysis.beats,
+    credit,
   })
+  store.addElement(el)
+  void uploadMediaFile(file)
+    .then((handle) => {
+      useEditorStore.getState().updateElementsLive([el.id], { src: mediaSrc(handle.id) })
+    })
+    .catch(() => {
+      /* keep the library URL — still plays in the editor */
+    })
 }
 
 /**
