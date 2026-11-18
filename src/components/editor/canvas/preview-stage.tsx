@@ -8,6 +8,7 @@ import { gradientProps, pageSize } from '@/lib/editor-utils'
 import { animateElementAt, pageAnimationDuration } from '@/lib/animations'
 import { beatEnvelopeAt, beatSourceOf } from '@/lib/media/beat-detect'
 import { playSfx } from '@/lib/sfx'
+import { ActionPlayer, hitTestAction, isRunnableAction } from '@/lib/interactions'
 import { PreviewElements } from './element-node'
 
 interface PreviewStageProps {
@@ -20,6 +21,10 @@ interface PreviewStageProps {
   playKey?: number
   /** reduce-motion accessibility — jumps to the final state */
   reduceMotion?: boolean
+  /** Interactions: let viewers click / tap elements that carry an `action`
+   *  (play a sound, open a link). Opt-in — thumbnails never set it, so a
+   *  click on a template card or page thumbnail still just selects it. */
+  interactive?: boolean
 }
 
 /**
@@ -27,7 +32,7 @@ interface PreviewStageProps {
  * clipped to page bounds. When `animated`, runs a rAF timeline that applies
  * entry animations to the element nodes (never mutates the document).
  */
-export default function PreviewStage({ page, designWidth, designHeight, animated = true, playKey = 0, reduceMotion = false }: PreviewStageProps) {
+export default function PreviewStage({ page, designWidth, designHeight, animated = true, playKey = 0, reduceMotion = false, interactive = false }: PreviewStageProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const layerRef = useRef<Konva.Layer | null>(null)
   const stageRef = useRef<Konva.Stage | null>(null)
@@ -308,8 +313,58 @@ export default function PreviewStage({ page, designWidth, designHeight, animated
     }
   }, [page, animated, reduceMotion, playKey, stageReady])
 
+  // ── Interactions: click / tap on any element that carries an `action` ──
+  // Hit-testing is done against each node's CURRENT on-screen box (so entry
+  // animations are respected) on the topmost action element — the stage's
+  // own layers stay non-listening, which keeps rendering cheap.
+  const hasActions = interactive && animated && page.elements.some((e) => e.visible !== false && isRunnableAction(e.action))
+  const playerRef = useRef<ActionPlayer | null>(null)
+  useEffect(() => {
+    if (!hasActions) return
+    const player = new ActionPlayer()
+    playerRef.current = player
+    return () => {
+      player.dispose()
+      playerRef.current = null
+    }
+  }, [hasActions, page.id])
+
+  const actionAt = (clientX: number, clientY: number) => {
+    const layer = layerRef.current
+    const box = containerRef.current?.getBoundingClientRect()
+    if (!layer || !box) return null
+    return hitTestAction(
+      page.elements,
+      (el) => {
+        const node = layer.findOne(`#${el.id}`)
+        return node ? node.getClientRect({ skipShadow: true, skipStroke: true }) : null
+      },
+      clientX - box.left,
+      clientY - box.top,
+      6,
+    )
+  }
+  const onStageMove = hasActions
+    ? (e: React.MouseEvent<HTMLDivElement>) => {
+        const c = containerRef.current
+        if (c) c.style.cursor = actionAt(e.clientX, e.clientY) ? 'pointer' : ''
+      }
+    : undefined
+  const onStageClick = hasActions
+    ? (e: React.MouseEvent<HTMLDivElement>) => {
+        const hit = actionAt(e.clientX, e.clientY)
+        if (hit?.action) playerRef.current?.run(hit.action)
+      }
+    : undefined
+
   return (
-    <div ref={containerRef} className="w-full h-full overflow-hidden" data-testid="preview-stage">
+    <div
+      ref={containerRef}
+      className="w-full h-full overflow-hidden"
+      data-testid="preview-stage"
+      onMouseMove={onStageMove}
+      onClick={onStageClick}
+    >
       {scale > 0 && (
         <Stage ref={stageRef} width={size.w} height={size.h}>
           <Layer listening={false} x={offsetX} y={offsetY} scale={{ x: scale, y: scale }}>

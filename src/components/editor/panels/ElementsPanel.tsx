@@ -8,6 +8,7 @@ import { addChart, addEmbed, addFrame, addGraphic, addLine, addPolygon, addShape
 import { cn } from '@/lib/utils'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FRAME_SHAPES, type ChartKind } from '@/lib/types'
+import { ButtonsSection } from './ButtonsSection'
 
 function GraphicIcon({ path }: { path: string }) {
   return (
@@ -79,6 +80,7 @@ const TABLE_STYLES: { id: TableStyle; label: string; swatch: React.CSSProperties
 /** v0.11.3: category strip config — one source of truth so every tab shares metrics. */
 const CATEGORY_TABS = [
   { value: 'shapes', label: 'Shapes' },
+  { value: 'buttons', label: 'Buttons' },
   { value: 'lines', label: 'Lines' },
   { value: 'graphics', label: 'Graphics' },
   { value: 'stickers', label: 'Stickers' },
@@ -347,6 +349,11 @@ export function ElementsPanel() {
             </ShapeTile>
           ))}
         </div>
+      </TabsContent>
+
+      {/* Interactions: click-to-play buttons */}
+      <TabsContent value="buttons" className="flex-1 overflow-y-auto cv-scroll-dark p-4 mt-0">
+        <ButtonsSection />
       </TabsContent>
 
       {/* v0.6: embed link cards */}
