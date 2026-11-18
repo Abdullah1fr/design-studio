@@ -85,7 +85,7 @@ function PresenterOverlayInner() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#0B0C10] flex flex-col" role="dialog" aria-label="Presenter view">
+    <div data-lock-dark className="fixed inset-0 z-[100] bg-[#0B0C10] flex flex-col" role="dialog" aria-label="Presenter view">
       {/* top bar */}
       <div className="h-12 flex items-center justify-between px-3 shrink-0 border-b border-white/10">
         <div className="flex items-center gap-2 text-sm font-semibold text-white/90 px-2">
@@ -143,7 +143,7 @@ function PresenterOverlayInner() {
         {/* stage */}
         <div className="flex-1 min-w-0 relative p-4">
           <div className="relative w-full h-full max-w-[min(100%,calc((100vh-8rem)*var(--ar)))] mx-auto" style={{ ['--ar' as string]: `${pw / ph}` }}>
-            {page && <PreviewStage page={page} designWidth={width} designHeight={height} animated reduceMotion={false} />}
+            {page && <PreviewStage page={page} designWidth={width} designHeight={height} animated interactive reduceMotion={false} />}
           </div>
           {pages.length > 1 && (
             <>

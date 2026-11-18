@@ -33,6 +33,12 @@ vi.mock('@/lib/observability', () => ({
   withLogging: (_name: string, fn: unknown) => fn,
 }))
 
+// v0.22: the access rules read the admin "anonymous editing" switch
+const appSettings = vi.hoisted(() => ({ anonymousEditing: true }))
+vi.mock('@/lib/admin/config', () => ({
+  getSettings: async () => ({ signupsOpen: true, anonymousEditing: appSettings.anonymousEditing }),
+}))
+
 import { NextRequest } from 'next/server'
 import { POST } from './route'
 
@@ -54,7 +60,7 @@ function moveReq(
 }
 
 function designRow(ownerId: string | null) {
-  return { id: 'd1', ownerId, anonKey: null, name: 'D', deletedAt: null }
+  return { id: 'd1', ownerId, shareMode: 'view', anonKey: null, name: 'D', deletedAt: null }
 }
 
 beforeEach(() => {

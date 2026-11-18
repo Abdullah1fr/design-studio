@@ -175,7 +175,7 @@ describe('GET/PUT /api/admin/config (v0.16 A1)', () => {
     expect(res.status).toBe(200)
     const body = (await res.json()) as { settings: { signupsOpen: boolean; anonymousEditing: boolean } }
     expect(body.settings.signupsOpen).toBe(false)
-    expect(body.settings.anonymousEditing).toBe(true)
+    expect(body.settings.anonymousEditing).toBe(false)
   })
 
   it('non-admins never see the config', async () => {

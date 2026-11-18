@@ -94,10 +94,19 @@ async function __canvix_get(req: NextRequest) {
     // Compose scoping + keyset via AND — never spread two `OR` keys into
     // the same object (the second would silently replace the first and
     // leak private designs to other accounts).
+    // v0.22: your dashboard shows YOUR designs — your account's, plus unclaimed
+    // ones created from this browser (so you can claim them) — never other
+    // people's. (It used to list every ownerless design to every visitor.)
+    // Rows with no attribution at all are pre-accounts legacy: signed-in users
+    // see them so they can be claimed.
+    const myHash0 = anonHashFrom(req)
+    const unclaimed: Prisma.DesignWhereInput[] = []
+    if (myHash0) unclaimed.push({ ownerId: null, anonKey: myHash0 })
+    if (user) unclaimed.push({ ownerId: null, anonKey: null })
+    // a signed-out browser with no attribution cookie owns nothing → empty list
+    if (!user && !unclaimed.length) return NextResponse.json({ designs: [], nextCursor: null })
     const filters: Prisma.DesignWhereInput[] = [
-      user
-        ? { OR: [{ ownerId: null }, { ownerId: user.id }] }
-        : { ownerId: null },
+      { OR: [...(user ? [{ ownerId: user.id }] : []), ...unclaimed] },
     ]
     if (cursor && !Number.isNaN(Date.parse(cursor))) {
       filters.push({

@@ -16,8 +16,9 @@
 
 import { FONTS, PRELOADED_FONTS } from './catalog'
 import type { PageData } from '../types'
+import { SELF_HOSTED, fontSlug } from './hosting'
 
-const injected = new Set<string>()
+const KNOWN = new Set(FONTS.map((f) => f.family))
 
 /** css2 axis string for a family ('400;700' etc.) */
 export function weightAxisFor(family: string): string {
@@ -30,43 +31,144 @@ function broadcastFontsLoaded() {
   window.dispatchEvent(new CustomEvent('canvix:fonts-loaded'))
 }
 
+// family → promise that settles when its stylesheet has arrived. A family
+// that is in here has been requested; one whose sheet failed is removed so it
+// can be retried on the next call.
+const cssReady = new Map<string, Promise<void>>()
+// families already forced into memory for the canvas
+const forced = new Set<string>()
+// Latin + Arabic sample so BOTH unicode-range subsets of a Google font are
+// fetched (otherwise Arabic glyphs on the canvas draw in a fallback face)
+const SAMPLE = 'AaBb أبجد'
+const CHUNK = 12
+
 /**
- * Load a Google-font family on demand. No-op for preloaded families,
- * SSR, unknown families (they may be custom uploads) and repeat calls.
+ * A stylesheet <link> only DECLARES a font; the file downloads when the DOM
+ * first paints with it. Konva draws on a <canvas>, which does not reliably
+ * trigger that download — so a freshly picked font could stay in the fallback
+ * face until something else happened to use it. Forcing the load (regular +
+ * bold, Latin + Arabic sample) and then telling the canvas to redraw fixes it.
  */
-export function ensureFontLoaded(family: string): void {
-  if (typeof document === 'undefined') return
-  if (!family || PRELOADED_FONTS.has(family) || injected.has(family)) return
-  // only load catalog families through the Google path — custom uploads
-  // register via registerCustomFont instead
-  if (!FONTS.some((f) => f.family === family)) return
-  injected.add(family)
-  const id = `canvix-font-${family.replace(/[^a-zA-Z0-9]/g, '-')}`
-  if (document.getElementById(id)) return
-  const link = document.createElement('link')
-  link.id = id
-  link.rel = 'stylesheet'
-  link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/ /g, '+')}:wght@${weightAxisFor(family)}&display=swap`
-  link.onload = () => {
-    void document.fonts.ready.then(broadcastFontsLoaded)
-  }
-  document.head.appendChild(link)
+function forceLoad(family: string): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts?.load) return Promise.resolve()
+  if (forced.has(family)) return Promise.resolve()
+  forced.add(family)
+  return Promise.all(
+    ['400', '700'].map((w) => document.fonts.load(`${w} 16px "${family}"`, SAMPLE).catch(() => [])),
+  ).then(() => {
+    broadcastFontsLoaded()
+  })
+}
+
+// families whose stylesheet failed even when requested alone (unknown name,
+// offline…). Not retried in this session so a list never spams the network.
+const failed = new Set<string>()
+
+/** first-party relay (/api/fonts/css) — the browser never has to reach Google;
+ *  'direct' is the last-resort fallback when the relay itself is unavailable */
+function cssHref(families: string[], mode: 'proxy' | 'direct'): string {
+  const base = mode === 'proxy' ? '/api/fonts/css?' : 'https://fonts.googleapis.com/css2?'
+  return (
+    base +
+    families.map((f) => `family=${mode === 'proxy' ? encodeURIComponent(f) : f.replace(/ /g, '+')}:wght@${weightAxisFor(f)}`).join('&') +
+    '&display=swap'
+  )
 }
 
 /**
- * Ensure every font family used by a document's text elements is
- * loaded (editor open, template apply, preview mount).
+ * Request the stylesheet for up to CHUNK families in ONE request.
+ *   1. the batch goes through our own relay;
+ *   2. if it fails (one bad family fails the combined request) it is retried family by family;
+ *   3. a family the relay cannot serve gets one direct attempt at Google;
+ *   4. only a family that fails all of that is marked failed.
+ */
+function injectChunk(families: string[], mode0: 'local' | 'proxy' | 'direct' = SELF_HOSTED ? 'local' : 'proxy'): Promise<void> {
+  if (mode0 === 'local') {
+    // self-hosted: one small stylesheet per family; a missing one falls back to the relay
+    const ready = Promise.all(
+      families.map(
+        (f) =>
+          new Promise<void>((resolve) => {
+            const link = document.createElement('link')
+            link.rel = 'stylesheet'
+            link.href = `/fonts/css/${fontSlug(f)}.css`
+            link.onload = () => resolve()
+            link.onerror = () => {
+              link.remove()
+              cssReady.delete(f)
+              void injectChunk([f], 'proxy').then(() => resolve())
+            }
+            document.head.appendChild(link)
+          }),
+      ),
+    ).then(() => undefined)
+    for (const f of families) cssReady.set(f, ready)
+    return ready
+  }
+  const mode: 'proxy' | 'direct' = mode0
+  const ready = new Promise<void>((resolve) => {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = cssHref(families, mode)
+    link.onload = () => resolve()
+    link.onerror = () => {
+      link.remove()
+      if (families.length > 1) {
+        for (const f of families) cssReady.delete(f)
+        void Promise.all(families.map((f) => injectChunk([f], mode))).then(() => resolve())
+      } else if (mode === 'proxy') {
+        cssReady.delete(families[0])
+        void injectChunk(families, 'direct').then(() => resolve())
+      } else {
+        cssReady.delete(families[0])
+        failed.add(families[0])
+        resolve()
+      }
+    }
+    document.head.appendChild(link)
+  })
+  for (const f of families) cssReady.set(f, ready)
+  return ready
+}
+
+/**
+ * Load Google-font families on demand, batching their stylesheets.
+ *   force: false → previews (the browser fetches a file only for what is drawn)
+ *   force: true  → also pull the faces into memory and redraw the canvas
+ * No-op for preloaded families, SSR and custom uploads (registerCustomFont).
+ */
+export function ensureFontsLoaded(families: string[], opts: { force?: boolean } = {}): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve()
+  const unique = [...new Set(families.filter(Boolean))]
+  const fresh = unique.filter((f) => !PRELOADED_FONTS.has(f) && !cssReady.has(f) && !failed.has(f) && KNOWN.has(f))
+  for (let i = 0; i < fresh.length; i += CHUNK) injectChunk(fresh.slice(i, i + CHUNK))
+  if (!opts.force) return Promise.resolve()
+  return Promise.all(unique.map((f) => (cssReady.get(f) ?? Promise.resolve()).then(() => forceLoad(f)))).then(
+    () => undefined,
+  )
+}
+
+/** Load one family for use on the canvas (stylesheet + face + redraw). */
+export function ensureFontLoaded(family: string): void {
+  void ensureFontsLoaded([family], { force: true })
+}
+
+/**
+ * Ensure every font family used by a document's text elements (including text
+ * inside groups) is loaded — editor open, template apply, preview mount.
  */
 export function ensureDocumentFonts(pages: PageData[] | undefined): void {
   if (!pages?.length) return
-  for (const page of pages) {
-    for (const el of page.elements ?? []) {
-      if (el.type === 'text') {
-        const family = (el as { fontFamily?: string }).fontFamily
-        if (family) ensureFontLoaded(family)
-      }
+  const families = new Set<string>()
+  const walk = (els: ReadonlyArray<unknown> | undefined) => {
+    for (const el of els ?? []) {
+      const e = el as { type?: string; fontFamily?: string; children?: unknown[] }
+      if (e.type === 'text' && e.fontFamily) families.add(e.fontFamily)
+      else if (e.type === 'group' && Array.isArray(e.children)) walk(e.children)
     }
   }
+  for (const page of pages) walk(page.elements)
+  if (families.size) void ensureFontsLoaded([...families], { force: true })
 }
 
 // ── custom (uploaded) fonts ───────────────────────────────────

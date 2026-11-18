@@ -220,11 +220,13 @@
   color: var(--cv-text);
   font-size: 14px;
   font-weight: 600;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
   flex-shrink: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .cv-tbtn:hover { background: rgba(255, 255, 255, 0.1); }
-.cv-tbtn:active { background: rgba(255, 255, 255, 0.16); }
+.cv-tbtn:active { background: rgba(255, 255, 255, 0.16); transform: scale(0.96); }
 .cv-tbtn[data-active="true"] { background: rgba(255, 255, 255, 0.18); color: #fff; }
 .cv-tbtn[data-dim="true"] { color: var(--cv-text-3); }
 .cv-tbtn:disabled { opacity: 0.4; pointer-events: none; }
@@ -239,6 +241,7 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   padding: 14px;
   min-width: 232px;
+  max-width: calc(100vw - 16px);
   animation: cv-pop-in 0.14s ease-out;
 }
 
@@ -630,3 +633,82 @@ input[type="number"] {
   button, [role="button"], [role="tab"] { touch-action: manipulation; }
   input[type="text"], input[type="search"], input[type="number"], textarea, select { font-size: 16px; }
 }
+
+/* ── polish layer ─────────────────────────────────────────────────────
+   Small, global, low-risk refinements: calmer text rendering, no
+   accidental text selection on chrome, no pull-to-refresh / bounce while
+   dragging on the canvas, themed selection + form controls, and a
+   reduced-motion mode for people who ask the OS for it. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+}
+::selection { background: rgba(118, 48, 215, 0.35); }
+.cv-menu-item, .cv-tip, .cv-toast, nav button { user-select: none; -webkit-user-select: none; }
+button { -webkit-tap-highlight-color: transparent; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+.cv-menu, .cv-pop { overscroll-behavior: contain; }
+input[type="color"] { cursor: pointer; }
+:where(input[type="range"], input[type="checkbox"], input[type="radio"]) { accent-color: #7630d7; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── dark only ────────────────────────────────────────────────────────
+   One theme, everywhere: native scrollbars, form controls, autofill and
+   the overscroll area all follow it (no white flash on load / bounce). */
+html { color-scheme: dark; background: #0F1015; }
+input:-webkit-autofill {
+  -webkit-text-fill-color: #EDEEF2;
+  box-shadow: 0 0 0 1000px #1b1c23 inset;
+  caret-color: #fff;
+}
+
+/* ── screen transitions ───────────────────────────────────────────────
+   Opacity only (a transform would trap fixed / sticky children while it runs). */
+@keyframes cv-view-in { from { opacity: 0; } to { opacity: 1; } }
+.cv-view { animation: cv-view-in 0.28s ease-out both; }
+@keyframes cv-rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.cv-rise { animation: cv-rise-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.cv-stagger > * { animation: cv-rise-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.cv-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.cv-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.cv-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.cv-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.cv-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.cv-stagger > *:nth-child(n+7) { animation-delay: 240ms; }
+html { scroll-behavior: smooth; }
+
+.cv-reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.cv-reveal.is-in { opacity: 1; transform: none; }
+
+/* ── editor motion ────────────────────────────────────────────────────
+   Panels slide in, the mobile sheet rises from the bottom, the contextual
+   bar pops up, and the rail shows a pressed state on touch. Opacity +
+   transform only (cheap), and the reduced-motion block above disables all. */
+@keyframes cv-panel-in-l { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes cv-panel-in-r { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes cv-sheet-up { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes cv-bar-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.cv-panel-l { animation: cv-panel-in-l 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.cv-panel-r { animation: cv-panel-in-r 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.cv-sheet-up { animation: cv-sheet-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.cv-bar-up { animation: cv-bar-up 0.18s ease-out both; }
+.cv-panel-body { animation: cv-view-in 0.18s ease-out both; }
+@media (pointer: coarse) {
+  nav button:active, .cv-tbtn:active { transform: scale(0.94); }
+}
+nav button, .cv-tbtn { transition: background-color 0.15s, color 0.15s, transform 0.12s; }

@@ -32,6 +32,41 @@ function addCentered(el: AnyElement) {
   const pos = placement(el.width, el.height, page.elements.length)
   Object.assign(el, pos)
   store.addElement(el)
+  // a freshly added text goes straight into typing mode with its placeholder
+  // selected (Canva behaviour) — no double-click needed
+  if (el.type === 'text' && !store.readOnly) useEditorStore.getState().requestTextEdit(el.id, true)
+}
+
+/** rough rendered height of a text block (used only to lay out a pair) */
+function estimateTextHeight(t: { text: string; fontSize: number; width: number; lineHeight: number }) {
+  const lines = Math.max(1, Math.ceil((t.text.length * t.fontSize * 0.55) / Math.max(1, t.width)))
+  return lines * t.fontSize * t.lineHeight
+}
+
+/**
+ * Font pairing: a heading with a body line UNDER it — stacked, not on top of
+ * each other (they used to land ~18 px apart, so the body hid the heading and
+ * only one of the two could be clicked). Inserted as ONE undo step, both
+ * selected so they can be moved together; double-click / Enter edits one.
+ */
+export function addFontPairing(
+  heading: Partial<import('@/lib/types').TextElement>,
+  body: Partial<import('@/lib/types').TextElement>,
+) {
+  const store = useEditorStore.getState()
+  if (store.readOnly) return
+  const h = createTextElement({ align: 'center', ...heading })
+  const b = createTextElement({ align: 'center', ...body })
+  const hh = estimateTextHeight(h)
+  const bh = estimateTextHeight(b)
+  const gap = Math.round(h.fontSize * 0.3)
+  const blockW = Math.max(h.width, b.width)
+  const base = placement(blockW, hh + gap + bh, store.pages[store.currentPage].elements.length)
+  h.x = base.x + (blockW - h.width) / 2
+  h.y = base.y
+  b.x = base.x + (blockW - b.width) / 2
+  b.y = base.y + hh + gap
+  store.addElementsBulk([h, b])
 }
 
 export function addText(preset: 'heading' | 'subheading' | 'body') {

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useStockVideo } from '@/hooks/use-stock-video'
 import { Tip } from './tooltip'
+import { preloadPanel } from './panels/panel-loader'
 
 /** Canva-2026 rail: up to 10 tabs (72×72), 72px wide — Templates / Elements / Text / Brand / Uploads / Photos / Videos / Tools / Projects / Apps.
  *  Videos (v0.15 R6) is provider-gated: the tab is rendered only when
@@ -44,7 +45,7 @@ export function LeftRail({ vertical = true }: { vertical?: boolean }) {
     <nav
       className={cn(
         'bg-[#1D1F26] shrink-0 z-30 border-r border-white/[0.06]',
-        vertical ? 'w-[72px] flex flex-col items-center pt-1 gap-0.5' : 'flex items-center justify-around px-2 h-14 overflow-x-auto cv-scroll-dark'
+        vertical ? 'w-[72px] flex flex-col items-center pt-1 gap-0.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : 'flex items-center justify-around px-2 h-14 overflow-x-auto cv-scroll-dark'
       )}
       aria-label="Editor tools"
     >
@@ -54,10 +55,14 @@ export function LeftRail({ vertical = true }: { vertical?: boolean }) {
           <Tip key={p.id} label={p.label} side={vertical ? 'right' : 'top'}>
             <button
               onClick={() => setPanel(p.id)}
+              onPointerEnter={() => preloadPanel(p.id)}
+              onTouchStart={() => preloadPanel(p.id)}
+              onFocus={() => preloadPanel(p.id)}
               className={cn(
                 'flex flex-col items-center justify-center gap-1 transition-colors text-white/60 hover:text-white',
-                vertical ? 'w-[72px] h-[72px] rounded-2xl' : 'w-16 h-11 shrink-0 rounded-xl',
-                active && 'bg-[#2A2C35] text-white'
+                vertical ? 'w-[72px] h-[72px] [@media(max-height:860px)]:h-[60px] shrink-0 rounded-2xl' : 'w-16 h-11 shrink-0 rounded-xl',
+                active && 'bg-[#2A2C35] text-white',
+                !vertical && active && 'bg-[#7630D7]/30'
               )}
               aria-label={p.label}
               aria-pressed={active}

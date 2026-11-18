@@ -28,7 +28,9 @@ import type {
   TextElement,
   TextSpan,
   GroupElement,
+  ElementAction,
 } from '@/lib/types'
+import { isRunnableAction } from '@/lib/interactions'
 import { svgImageFilterParts } from '@/lib/image-filters'
 import { chartPrimitives } from '@/lib/chart-geometry'
 import { arcForCurve, embedLayout, frameClipPathD, hostOf, tableGeometry, youtubeThumbUrl } from '@/lib/v06-geometry'
@@ -38,6 +40,7 @@ import { getRenderEntry, renderKey } from '@/lib/plugins/renderer-cache'
 import { isMaskShape, maskPolygon, polygonPoints as shapePolygonPoints, starPointsEx, ptsToSvg, scalePts, stretchPts } from '@/lib/shapes'
 import { fitFontSize } from '@/lib/text-fit'
 import { layoutListLines } from '@/lib/list-text'
+import { multiLayerEffect, textEffectProps } from '@/lib/text-effects'
 import { pageSize } from '@/lib/editor-utils'
 
 // ── escaping ─────────────────────────────────────────────────
@@ -337,7 +340,71 @@ function richTextSvg(t: TextElement, spans: TextSpan[], ctx: SvgContext): string
   return `  <text ${sharedAttrs}${transform} xml:space="preserve">${tspans}</text>`
 }
 
+// ── text effects (SVG) ───────────────────────────────────────
+// Post-processes the finished <text> markup so every text path (flat, rich,
+// list, curved) gets the effect without each re-implementing it. Offsets are
+// applied in the text's local frame (after rotation), like Konva's x/y.
+
+function restyleText(svg: string, fill: string, extra: string, fillOpacity?: number): string {
+  const f = ` fill="${esc(fill)}"${fillOpacity !== undefined ? ` fill-opacity="${fillOpacity}"` : ''}`
+  return svg.replace(/ fill="[^"]*"/g, f).replace('<text ', `<text ${extra ? extra + ' ' : ''}`)
+}
+
+function offsetText(svg: string, dx: number, dy: number): string {
+  if (!dx && !dy) return svg
+  const move = `translate(${+dx.toFixed(2)} ${+dy.toFixed(2)})`
+  if (/<text [^>]*transform="rotate\(/.test(svg)) return svg.replace(/(transform="rotate\([^)]*\))"/, `$1 ${move}"`)
+  return svg.replace('<text ', `<text transform="${move}" `)
+}
+
+function shadowGroup(svg: string, ctx: SvgContext, color: string, blur: number, dx: number, dy: number): string {
+  const id = refId('fx')
+  ctx.defs.push(
+    `  <filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">\n    <feDropShadow dx="${+dx.toFixed(2)}" dy="${+dy.toFixed(2)}" stdDeviation="${Math.max(0, +(blur / 2).toFixed(2))}" flood-color="${esc(color)}" />\n  </filter>`
+  )
+  return `  <g filter="url(#${id})">\n${svg}\n  </g>`
+}
+
+function decorateTextEffect(t: TextElement, svg: string, ctx: SvgContext): string {
+  if (!svg || !t.effect || t.effect === 'none') return svg
+  const size = svgEffectiveFontSize(t)
+  const rot = t.rotation ? ` transform="rotate(${t.rotation} ${t.x} ${t.y})"` : ''
+  if (t.effect === 'background') {
+    const h = Math.max(t.height, size * t.lineHeight + 8)
+    return `  <rect x="${t.x}" y="${t.y}" width="${t.width}" height="${h}" rx="${Math.min(8, size * 0.2)}" fill="${esc(t.effectBackground ?? '#EFEFEF')}"${rot} />\n` + svg
+  }
+  if (t.effect === 'splice') {
+    const d = Math.max(3, size * 0.09)
+    const ghost = (dy: number) => offsetText(restyleText(svg, t.fill, '', 0.35), 0, dy)
+    return ghost(-d) + '\n' + ghost(d) + '\n' + svg
+  }
+  const layers = multiLayerEffect(t, size)
+  if (layers) {
+    const back = layers.map((l) => {
+      let layer = restyleText(svg, l.fill, l.stroke ? `stroke="${esc(l.stroke)}" stroke-width="${+(l.strokeWidth ?? 0).toFixed(2)}" stroke-linejoin="round"` : '')
+      layer = offsetText(layer, l.dx, l.dy)
+      return l.shadow ? shadowGroup(layer, ctx, l.shadow.color, l.shadow.blur, l.shadow.dx, l.shadow.dy) : layer
+    })
+    return back.join('\n') + '\n' + svg
+  }
+  const props = textEffectProps(t) as Record<string, string | number>
+  let out = svg
+  if (props.fill === 'transparent') out = restyleText(out, 'none', '')
+  if (props.stroke) {
+    out = out.replace('<text ', `<text stroke="${esc(String(props.stroke))}" stroke-width="${+Number(props.strokeWidth ?? 1).toFixed(2)}" stroke-linejoin="round" paint-order="stroke fill" `)
+  }
+  if (props.shadowColor && (Number(props.shadowBlur) > 0 || Number(props.shadowOffsetX) || Number(props.shadowOffsetY))) {
+    out = shadowGroup(out, ctx, String(props.shadowColor), Number(props.shadowBlur ?? 0), Number(props.shadowOffsetX ?? 0), Number(props.shadowOffsetY ?? 0))
+  }
+  return out
+}
+
 function serializeElement(el: AnyElement, ctx: SvgContext): string {
+  const out = serializeElementBase(el, ctx)
+  return el.type === 'text' ? decorateTextEffect(el as TextElement, out, ctx) : out
+}
+
+function serializeElementBase(el: AnyElement, ctx: SvgContext): string {
   if (!el.visible) return ''
   const transformBase = rotationTransform(el)
 
@@ -787,7 +854,16 @@ function sanitizePathData(d: string): string {
 // ── page → SVG ───────────────────────────────────────────────
 
 /** Serialize one page to a standalone SVG document string. */
-export function exportPageToSVG(page: PageData, designWidth: number, designHeight: number): string {
+export function exportPageToSVG(
+  page: PageData,
+  designWidth: number,
+  designHeight: number,
+  /** Interactions (web-page export): when `actions` is passed, every top-level
+   *  element carrying a runnable click action is wrapped in
+   *  `<g data-ds-action="<index>">` and its action is pushed onto `actions`
+   *  (the index is the position in that array). Plain SVG export never sets it. */
+  opts?: { actions?: ElementAction[] },
+): string {
   refCounter = 0
   const ctx: SvgContext = { defs: [] }
   // v0.18 (Wave 3): per-page size override (falls back to the design size
@@ -810,7 +886,12 @@ export function exportPageToSVG(page: PageData, designWidth: number, designHeigh
   }
 
   const elements = page.elements
-    .map((el) => serializeElement(el, ctx))
+    .map((el) => {
+      const out = serializeElement(el, ctx)
+      if (!out || !opts?.actions || el.visible === false || !isRunnableAction(el.action)) return out
+      const index = opts.actions.push(el.action) - 1
+      return `<g data-ds-action="${index}" style="cursor:pointer">\n${out}\n</g>`
+    })
     .filter(Boolean)
     .join('\n')
 

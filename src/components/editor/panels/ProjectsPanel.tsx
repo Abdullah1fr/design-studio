@@ -79,7 +79,7 @@ export function ProjectsPanel() {
               <div className="aspect-[4/3] bg-[#0F1015] overflow-hidden relative">
                 {d.thumbnail ? (
                    
-                  <img src={d.thumbnail} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
+                  <img src={d.thumbnail} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-white/20">
                     <FolderOpen size={22} />

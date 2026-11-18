@@ -130,7 +130,8 @@ export const DEFAULT_FEATURES: StoredFeatures = {
 
 export const DEFAULT_SETTINGS: StoredSettings = {
   signupsOpen: true,
-  anonymousEditing: true,
+  // v0.22: off by default — designs belong to accounts (Canva-style). Admin can turn it on.
+  anonymousEditing: false,
 }
 
 // ── stock-media keys (v0.16.5 A5) ─────────────────────────────

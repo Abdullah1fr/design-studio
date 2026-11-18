@@ -34,6 +34,7 @@ import { ChartNode } from './chart-node'
 import { isMaskShape, maskPolygon, polygonPoints, starPointsEx, stretchPts, tracePts, type MaskShape } from '@/lib/shapes'
 import { fitFontSize } from '@/lib/text-fit'
 import { layoutListLines } from '@/lib/list-text'
+import { gradientAllowed, multiLayerEffect, textEffectProps, type FxLayer } from '@/lib/text-effects'
 
 export interface ElementNodeProps {
   element: AnyElement
@@ -150,10 +151,11 @@ function RichTextNode({
     ? Math.max(...runs.map((r) => r.y)) + t.fontSize * t.lineHeight
     : t.fontSize * t.lineHeight
   const grad =
-    t.fillGradient && (!t.effect || ['none', 'shadow', 'lift', 'echo', 'splice'].includes(t.effect))
+    t.fillGradient && (!t.effect || gradientAllowed(t.effect))
       ? elementGradientProps(t.fillGradient, t.width, Math.max(t.height, blockH), 'corner')
       : {}
   const strokeEffect = t.effect === 'hollow' || t.effect === 'outline'
+  const fxLayers: FxLayer[] | null = multiLayerEffect(t, t.fontSize)
   return (
     <Group {...common} height={blockH}>
       {/* the element's declared box as a transparent hit rect — keeps the
@@ -167,6 +169,17 @@ function RichTextNode({
       {t.effect === 'background' && (
         <Rect width={t.width} height={Math.max(t.height, blockH)} fill={t.effectBackground ?? '#EFEFEF'} cornerRadius={Math.min(8, t.fontSize * 0.2)} />
       )}
+      {fxLayers?.map((l, li) => (
+        <Group key={`fx${li}`} listening={false}>
+          {runs.map((run, i) => (
+            <Text key={i} x={run.x + l.dx} y={run.y + l.dy} text={run.text} fontSize={t.fontSize} fontFamily={t.fontFamily}
+              fontStyle={`${run.style.italic ? 'italic ' : ''}${run.style.bold ? 'bold' : 'normal'}`}
+              fill={l.fill} stroke={l.stroke} strokeWidth={l.strokeWidth} lineJoin="round"
+              shadowColor={l.shadow?.color} shadowBlur={l.shadow?.blur} shadowOffsetX={l.shadow?.dx} shadowOffsetY={l.shadow?.dy}
+              listening={false} perfectDrawEnabled={false} />
+          ))}
+        </Group>
+      ))}
       {runs.map((run, i) => {
         const runGrad =
           Object.keys(grad).length && !strokeEffect && run.style.color === t.fill
@@ -231,6 +244,7 @@ function ListTextNode({
   )
   const blockH = lines.length ? Math.max(...lines.map((l) => l.y)) + size * t.lineHeight : size * t.lineHeight
   const fontStyle = `${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`
+  const fxLayers: FxLayer[] | null = multiLayerEffect(t, size)
   // rtl mirrors the default alignment (an explicit centre stays centred)
   const align =
     t.align === 'center' ? 'center' : t.align === 'justify' ? 'left' : rtl ? (t.align === 'left' ? 'right' : 'left') : t.align
@@ -241,6 +255,17 @@ function ListTextNode({
       {t.effect === 'background' && (
         <Rect width={t.width} height={Math.max(t.height, blockH)} fill={t.effectBackground ?? '#EFEFEF'} cornerRadius={Math.min(8, size * 0.2)} />
       )}
+      {fxLayers?.map((l, li) => (
+        <Group key={`fx${li}`} listening={false}>
+          {lines.map((line, i) => (
+            <Text key={i} x={line.textX + l.dx} y={line.y + l.dy} text={line.text} fontSize={size} fontFamily={t.fontFamily}
+              fontStyle={fontStyle} fill={l.fill} stroke={l.stroke} strokeWidth={l.strokeWidth} lineJoin="round"
+              shadowColor={l.shadow?.color} shadowBlur={l.shadow?.blur} shadowOffsetX={l.shadow?.dx} shadowOffsetY={l.shadow?.dy}
+              align={align} width={line.textWidth} lineHeight={t.lineHeight} letterSpacing={t.letterSpacing} wrap="none"
+              listening={false} perfectDrawEnabled={false} />
+          ))}
+        </Group>
+      ))}
       {lines.map((line, i) => (
         <Group key={i}>
           {line.marker && (
@@ -277,29 +302,6 @@ function ListTextNode({
       ))}
     </Group>
   )
-}
-
-function textEffectProps(t: TextElement): Record<string, string | number> {
-  switch (t.effect) {
-    case 'shadow':
-      return { shadowColor: withAlpha('#000000', 0.35), shadowBlur: 14, shadowOffsetX: 0, shadowOffsetY: 5 }
-    case 'lift':
-      return { shadowColor: withAlpha('#000000', 0.55), shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 9 }
-    case 'hollow':
-      return { fill: 'transparent', stroke: t.fill, strokeWidth: Math.max(1, t.fontSize * 0.05), lineJoin: 'round' as unknown as string }
-    case 'neon':
-      return { shadowColor: t.fill, shadowBlur: 30, shadowOffsetX: 0, shadowOffsetY: 0 }
-    case 'glow':
-      return { shadowColor: withAlpha(t.fill, 0.85), shadowBlur: 12, shadowOffsetX: 0, shadowOffsetY: 0 }
-    case 'outline':
-      return { stroke: t.fill, strokeWidth: Math.max(1, t.fontSize * 0.045), lineJoin: 'round' as unknown as string }
-    case 'echo':
-      return { shadowColor: withAlpha(t.fill, 0.45), shadowBlur: 0, shadowOffsetX: Math.max(4, t.fontSize * 0.12), shadowOffsetY: Math.max(4, t.fontSize * 0.12) }
-    case 'splice':
-      return { shadowColor: withAlpha(t.fill, 0.5), shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: -Math.max(3, t.fontSize * 0.09) }
-    default:
-      return {}
-  }
 }
 
 /** image with Konva filters (brightness / contrast / saturation).
@@ -728,7 +730,7 @@ function ElementNodeImpl({ element: el, interactive, hiding, hideCell, registerN
       // gradient fill (skipped for effects that own the fill, e.g. Hollow)
       const textGrad: GradientFill | null | undefined = t.fillGradient
       const gradProps =
-        textGrad && (!t.effect || ['none', 'shadow', 'lift', 'echo', 'splice'].includes(t.effect))
+        textGrad && (!t.effect || gradientAllowed(t.effect))
           ? elementGradientProps(textGrad, t.width, Math.max(t.height, t.fontSize * t.lineHeight), 'corner')
           : {}
 
@@ -758,6 +760,46 @@ function ElementNodeImpl({ element: el, interactive, hiding, hideCell, registerN
         )
       }
 
+      const fxLayers = multiLayerEffect(t, effSize)
+      if (fxLayers) {
+        const common2 = {
+          text: rendered,
+          fontSize: effSize,
+          fontFamily: t.fontFamily,
+          fontStyle: `${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`,
+          textDecoration: [t.underline ? 'underline' : '', t.strike ? 'line-through' : ''].filter(Boolean).join(' '),
+          align: alignAttr,
+          width: t.width,
+          lineHeight: t.lineHeight,
+          letterSpacing: t.letterSpacing,
+          wrap: 'word' as const,
+          perfectDrawEnabled: false,
+        }
+        return (
+          <Group {...common}>
+            <Rect width={t.width} height={Math.max(t.height, effSize * t.lineHeight)} fill="transparent" perfectDrawEnabled={false} />
+            {fxLayers.map((l, i) => (
+              <Text
+                key={i}
+                {...common2}
+                x={l.dx}
+                y={l.dy}
+                fill={l.fill}
+                stroke={l.stroke}
+                strokeWidth={l.strokeWidth}
+                lineJoin="round"
+                shadowColor={l.shadow?.color}
+                shadowBlur={l.shadow?.blur}
+                shadowOffsetX={l.shadow?.dx}
+                shadowOffsetY={l.shadow?.dy}
+                listening={false}
+              />
+            ))}
+            <Text {...common2} fill={t.fill} />
+          </Group>
+        )
+      }
+
       if (t.effect === 'splice') {
         // canva "Splice": sliced look — ghost copies above & below
         return (
@@ -779,7 +821,7 @@ function ElementNodeImpl({ element: el, interactive, hiding, hideCell, registerN
           fontFamily={t.fontFamily}
           fontStyle={`${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`}
           textDecoration={[t.underline ? 'underline' : '', t.strike ? 'line-through' : ''].filter(Boolean).join(' ')}
-          fill={Object.keys(gradProps).length ? undefined : t.fill}
+          fill={Object.keys(gradProps).length ? undefined : ((effect as { fill?: string }).fill ?? t.fill)}
           align={alignAttr}
           width={t.width}
           lineHeight={t.lineHeight}

@@ -53,7 +53,7 @@ export function PageBar() {
   }
 
   return (
-    <div className="absolute bottom-3 left-3 z-30 flex items-end gap-2 max-w-[calc(100%-130px)]">
+    <div className="absolute bottom-3 left-3 z-30 flex items-end gap-2 max-w-[calc(100%-120px)] md:max-w-[calc(100%-250px)]">
       <div className="flex items-end gap-1.5 overflow-x-auto cv-scroll pb-1">
         {pages.map((p, i) => {
           // v0.18 (Wave 3): thumbnails honour per-page sizes

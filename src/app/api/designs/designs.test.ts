@@ -21,12 +21,13 @@ const getSessionUser = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/auth/session', () => ({ getSessionUser }))
 
 const readAnonToken = vi.hoisted(() => vi.fn())
+const anonHash = vi.hoisted(() => vi.fn<() => string | null>(() => null))
 vi.mock('@/lib/auth/anon', () => ({
   readAnonToken,
   newAnonToken: () => 'fresh-token',
   anonKeyHash: (t: string) => `hash(${t})`,
   setAnonCookie: vi.fn(),
-  anonHashFrom: () => null,
+  anonHashFrom: () => anonHash(),
 }))
 
 import { NextRequest } from 'next/server'
@@ -65,6 +66,7 @@ function get(opts: { user?: unknown; url?: string } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  anonHash.mockReturnValue('h1') // a signed-out browser that has its attribution cookie
 })
 
 describe('GET /api/designs (v0.9.2 pagination)', () => {
@@ -104,19 +106,20 @@ describe('GET /api/designs (v0.9.2 pagination)', () => {
     const where = dbMock.design.findMany.mock.calls[0][0].where
     expect(where.AND).toHaveLength(2)
     const scope = where.AND[0]
-    expect(scope.OR).toEqual([{ ownerId: null }, { ownerId: 'user-a' }])
+    // v0.22: your own designs + unclaimed ones from this browser / legacy rows — never other people's
+    expect(scope.OR).toEqual([{ ownerId: 'user-a' }, { ownerId: null, anonKey: 'h1' }, { ownerId: null, anonKey: null }])
     const keyset = where.AND[1]
     expect(keyset.OR[0]).toEqual({ updatedAt: { lt: new Date('2026-10-01T00:00:00.000Z') } })
   })
 
-  it('scopes anonymous visitors to ownerless designs (with and without cursor)', async () => {
+  it('scopes anonymous visitors to the unclaimed designs of THEIR browser only (with and without cursor)', async () => {
     dbMock.design.findMany.mockResolvedValue([])
     await get()
-    expect(dbMock.design.findMany.mock.calls[0][0].where.AND).toEqual([{ ownerId: null }])
+    expect(dbMock.design.findMany.mock.calls[0][0].where.AND).toEqual([{ OR: [{ ownerId: null, anonKey: 'h1' }] }])
 
     await get({ url: 'http://canvix.test/api/designs?cursor=2026-10-01T00:00:00.000Z' })
     const withCursor = dbMock.design.findMany.mock.calls[1][0].where
-    expect(withCursor.AND[0]).toEqual({ ownerId: null })
+    expect(withCursor.AND[0]).toEqual({ OR: [{ ownerId: null, anonKey: 'h1' }] })
     expect(withCursor.AND[1].OR[0]).toEqual({ updatedAt: { lt: new Date('2026-10-01T00:00:00.000Z') } })
   })
 
@@ -124,8 +127,15 @@ describe('GET /api/designs (v0.9.2 pagination)', () => {
     dbMock.design.findMany.mockResolvedValue([])
     const res = await get({ url: 'http://canvix.test/api/designs?cursor=not-a-date' })
     expect(res.status).toBe(200)
-    // no keyset filter was added
-    expect(dbMock.design.findMany.mock.calls[0][0].where.AND).toEqual([{ ownerId: null }])
+    // no keyset filter was added (only the ownership scope)
+    expect(dbMock.design.findMany.mock.calls[0][0].where.AND).toHaveLength(1)
+  })
+
+  it('a signed-out browser with no attribution cookie sees an empty list and runs no query', async () => {
+    anonHash.mockReturnValue(null)
+    const res = await get()
+    expect(await res.json()).toEqual({ designs: [], nextCursor: null })
+    expect(dbMock.design.findMany).not.toHaveBeenCalled()
   })
 
   it('orders by (updatedAt desc, id desc) for stable keyset paging', async () => {

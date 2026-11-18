@@ -52,7 +52,7 @@ export function ColorPicker({ value, onChange, children, label }: ColorPickerPro
             <button
               key={c}
               onClick={() => swatchClick(c)}
-              className="h-5 w-5 rounded-md border border-black/10 hover:scale-110 transition-transform"
+              className="h-5 w-5 rounded-md border border-white/20 hover:scale-110 transition-transform"
               style={{ background: c }}
               aria-label={`Color ${c}`}
             />
@@ -64,7 +64,7 @@ export function ColorPicker({ value, onChange, children, label }: ColorPickerPro
             value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : '#000000'}
             onChange={(e) => nativeInput(e.target.value)}
             onBlur={(e) => nativeCommit(e.target.value)}
-            className="h-8 w-9 cursor-pointer rounded border border-black/10 bg-white p-0.5"
+            className="h-8 w-9 cursor-pointer rounded border border-white/20 bg-white p-0.5"
             aria-label="Custom color"
           />
           <Input
@@ -91,7 +91,7 @@ export function SwatchGrid({ value, onPick, swatches }: { value?: string; onPick
         <button
           key={c}
           onClick={() => onPick(c)}
-          className={cn('h-6 w-6 rounded-md border border-black/10 hover:scale-110 transition-transform', value === c && 'ring-2 ring-[#00C4CC] ring-offset-1')}
+          className={cn('h-6 w-6 rounded-md border border-white/20 hover:scale-110 transition-transform', value === c && 'ring-2 ring-[#00C4CC] ring-offset-1')}
           style={{ background: c }}
           aria-label={`Background ${c}`}
         />

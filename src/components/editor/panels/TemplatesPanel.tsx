@@ -1,12 +1,12 @@
 'use client'
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Search, Sparkles, Clock, X, Check, Gem, BadgeCheck, BookMarked, Trash2, Braces } from 'lucide-react'
 import { TEMPLATES, type TemplateDef } from '@/lib/templates'
 import { fillTemplateFields } from '@/lib/templates/fields'
 import { useEditorStore } from '@/store/editor-store'
 import { DesignPreview } from '@/components/design-preview'
-import { ensureDocumentFonts } from '@/lib/fonts/loader'
+import { LazyPreview, ProgressiveGrid } from '@/components/template-lazy'
 import { cn } from '@/lib/utils'
 import { TEMPLATE_CATEGORIES, type PageData } from '@/lib/types'
 
@@ -27,7 +27,8 @@ export function TemplatesPanel() {
   const pages = useEditorStore((s) => s.pages)
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
-  const [loading, setLoading] = useState(true)
+  // no artificial loading delay: cards appear at once and fill in as they scroll into view
+  const loading = false
   const [preview, setPreview] = useState<TemplateDef | null>(null)
   // v0.17 (Wave 2): user-saved templates + smart-template fill dialog
   const [userTemplates, setUserTemplates] = useState<UserTemplateRecord[]>([])
@@ -41,11 +42,6 @@ export function TemplatesPanel() {
       .catch(() => setUserTemplates([]))
   }, [])
 
-  // brief skeleton on first open (canva templates load with skeletons)
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 350)
-    return () => clearTimeout(t)
-  }, [])
 
   const list = useMemo(
     () =>
@@ -61,6 +57,7 @@ export function TemplatesPanel() {
   const recommended = useMemo(() => TEMPLATES.slice(0, 4), [])
   const premiumList = useMemo(() => list.filter((t) => t.badge === 'premium'), [list])
   const hasPremiumSection = !query && category === 'all'
+  const allRest = useMemo(() => list.filter((t) => !t.badge).slice(4), [list])
 
   const designHasContent = pages.some((p) => p.elements.length > 0)
 
@@ -194,26 +191,20 @@ export function TemplatesPanel() {
                 <SectionLabel icon={<Gem size={11} />}>
                   Premium collection <span className="text-[#00E5A0] normal-case font-semibold tracking-normal">· free forever</span>
                 </SectionLabel>
-                <div className="grid grid-cols-2 gap-3 mb-5">
-                  {premiumList.map((t) => (
-                    <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />
-                  ))}
-                </div>
+                <ProgressiveGrid className="grid grid-cols-2 gap-3 mb-5" items={premiumList} step={8}>
+                  {(t) => <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />}
+                </ProgressiveGrid>
               </>
             )}
             <SectionLabel icon={<Clock size={11} />}>All templates</SectionLabel>
-            <div className="grid grid-cols-2 gap-3">
-              {list.filter((t) => !t.badge).slice(4).map((t) => (
-                <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />
-              ))}
-            </div>
+            <ProgressiveGrid className="grid grid-cols-2 gap-3" items={allRest}>
+              {(t) => <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />}
+            </ProgressiveGrid>
           </>
         ) : list.length ? (
-          <div className="grid grid-cols-2 gap-3">
-            {list.map((t) => (
-              <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />
-            ))}
-          </div>
+          <ProgressiveGrid className="grid grid-cols-2 gap-3" items={list}>
+            {(t) => <TemplateCard key={t.slug} t={t} onApply={() => use(t)} onPreview={() => setPreview(t)} />}
+          </ProgressiveGrid>
         ) : (
           <EmptyState label={`No templates match “${query}”`} />
         )}
@@ -300,45 +291,6 @@ export function TemplatesPanel() {
   )
 }
 
-/**
- * v0.7 rendering performance: preview thumbnails mount their Konva stage only
- * when scrolled near the viewport (IntersectionObserver). With a 60+ template
- * library this keeps the panel scroll buttery and the DOM light — only the
- * visible cards pay the canvas cost.
- */
-const LazyPreview = memo(function LazyPreview({ page, width, height }: { page: import('@/lib/types').PageData; width: number; height: number }) {
-  const ref = useRef<HTMLDivElement>(null)
-  // environments without IntersectionObserver (old browsers, tests) render eagerly
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
-
-  // v0.17 (Wave 2): cards use their own typefaces — load them on demand
-  // so thumbnails render true to the design (not in fallback serif)
-  useEffect(() => {
-    if (visible) ensureDocumentFonts([page])
-  }, [visible, page])
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el || visible) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true)
-          io.disconnect()
-        }
-      },
-      { rootMargin: '300px 0px' }
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [visible])
-
-  return (
-    <div ref={ref} className="w-full h-full">
-      {visible ? <DesignPreview page={page} width={width} height={height} /> : null}
-    </div>
-  )
-})
 
 const TemplateCard = memo(function TemplateCard({ t, onApply, onPreview }: { t: TemplateDef; onApply: () => void; onPreview: () => void }) {
   return (

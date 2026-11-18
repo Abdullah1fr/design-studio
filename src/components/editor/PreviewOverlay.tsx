@@ -113,7 +113,7 @@ export function PreviewOverlay() {
   const inClass = transitionClass(transitionKind, 'in', page?.transition?.direction)
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#0F1015] flex flex-col" role="dialog" aria-label="Design preview">
+    <div data-lock-dark className="fixed inset-0 z-[100] bg-[#0F1015] flex flex-col" role="dialog" aria-label="Design preview">
       <div className="h-14 flex items-center justify-between px-3 shrink-0">
         <div className="flex items-center gap-2 text-sm font-semibold text-white/90 px-2">
           Preview <span className="text-white/50 font-normal">— page {safeIndex + 1} of {pages.length}</span>
@@ -169,7 +169,7 @@ export function PreviewOverlay() {
                 className={cn('absolute inset-0 transition-all ease-in-out', inClass)}
                 style={{ transitionDuration: `${TRANSITION_MS(page)}ms` }}
               >
-                <PreviewStage page={page} designWidth={width} designHeight={height} animated playKey={playKey} reduceMotion={reduceMotion} />
+                <PreviewStage page={page} designWidth={width} designHeight={height} animated interactive playKey={playKey} reduceMotion={reduceMotion} />
               </div>
             )}
           </div>

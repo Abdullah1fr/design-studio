@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { guardDesign } from '@/lib/auth/design-guard'
 import { db } from '@/lib/db'
 import { presenceKey } from '@/lib/collab/presence-diff'
 import { acquireStreamSlot, clientIp, releaseStreamSlot } from '@/lib/rate-limit'
@@ -61,8 +62,9 @@ async function __canvix_get(req: NextRequest, { params }: { params: Promise<{ de
 
   // verify the design exists (404 early, keeps the stream honest)
   try {
-    const design = await db.design.findUnique({ where: { id: designId }, select: { id: true } })
-    if (!design) return new Response('Design not found', { status: 404 })
+    // v0.22: the live stream carries document ops — private designs are a flat 404
+    const guard = await guardDesign(req, designId)
+    if (!guard.ok) return new Response('Design not found', { status: 404 })
   } catch {
     return new Response('Database unavailable', { status: 503 })
   }

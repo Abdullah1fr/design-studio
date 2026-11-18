@@ -11,29 +11,16 @@ import { LeftRail } from './LeftRail'
 import { ContextToolbar } from './PropertiesBar'
 import { PageBar } from './PageBar'
 import { ZoomControls } from './ZoomControls'
-import { PreviewOverlay } from './PreviewOverlay'
-import { PresenterOverlay } from './PresenterOverlay'
-import { TemplatesPanel } from './panels/TemplatesPanel'
-import { ElementsPanel } from './panels/ElementsPanel'
-import { TextPanel } from './panels/TextPanel'
-import { UploadsPanel } from './panels/UploadsPanel'
-import { PhotosPanel } from './panels/PhotosPanel'
-import { VideosPanel } from './panels/VideosPanel'
-import { AudioPanel } from './panels/AudioPanel'
-import { BrandPanel } from './panels/BrandPanel'
-import { ToolsPanel } from './panels/ToolsPanel'
-import { ProjectsPanel } from './panels/ProjectsPanel'
-import { AppsPanel } from './panels/AppsPanel'
-import { BackgroundPanel } from './panels/BackgroundPanel'
-import { LayersPanel } from './panels/LayersPanel'
+import { EmptyCanvasHint } from './EmptyCanvasHint'
+import {
+  TemplatesPanel, ElementsPanel, TextPanel, UploadsPanel, PhotosPanel, VideosPanel, AudioPanel,
+  BrandPanel, ToolsPanel, ProjectsPanel, AppsPanel, BackgroundPanel, LayersPanel,
+} from './panels/panel-loader'
 import { captureThumbnail, canvasBridge } from './canvas/canvas-bridge'
 import { isTypingTarget } from '@/lib/is-typing'
-import { CropDialog } from './CropDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useCollab } from '@/hooks/use-collab'
 import { useComments, markAllCommentsRead } from '@/hooks/use-comments'
-import { CommentsPanel } from './CommentsPanel'
-import { AnimatePanel } from './AnimatePanel'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
@@ -41,6 +28,14 @@ import type { ImageElement, PageData } from '@/lib/types'
 import { ensureDocumentFonts } from '@/lib/fonts/loader'
 
 const CanvasStage = dynamic(() => import('./canvas/CanvasStage'), { ssr: false })
+
+// Heavy, rarely-open surfaces load only when first opened, so the editor's
+// first load stays light (matters on slow networks).
+const PreviewOverlay = dynamic(() => import('./PreviewOverlay').then((m) => m.PreviewOverlay), { ssr: false })
+const PresenterOverlay = dynamic(() => import('./PresenterOverlay').then((m) => m.PresenterOverlay), { ssr: false })
+const CropDialog = dynamic(() => import('./CropDialog').then((m) => m.CropDialog), { ssr: false })
+const CommentsPanel = dynamic(() => import('./CommentsPanel').then((m) => m.CommentsPanel), { ssr: false })
+const AnimatePanel = dynamic(() => import('./AnimatePanel').then((m) => m.AnimatePanel), { ssr: false })
 
 // v0.13 (P4): hidden plugin service iframes — mounted only when the
 // open design actually contains plugin elements and the install
@@ -105,6 +100,8 @@ export default function Editor() {
   const selectedIds = useEditorStore((s) => s.selectedIds)
   const commentsOpen = useEditorStore((s) => s.commentsOpen)
   const animateOpen = useEditorStore((s) => s.animateOpen)
+  const previewOpen = useEditorStore((s) => s.previewOpen)
+  const presentOpen = useEditorStore((s) => s.presentOpen)
   const setAnimateOpen = useEditorStore((s) => s.setAnimateOpen)
 
   // v0.3.1: image crop dialog (opened from the toolbar or context menu)
@@ -169,16 +166,41 @@ export default function Editor() {
     }
   }, [])
 
+  // Autosave bookkeeping (refs: no re-renders).
+  //  - thumbnails are expensive (canvas → PNG) so autosaves refresh one at most
+  //    every THUMB_EVERY ms; an explicit Ctrl+S always refreshes it.
+  //  - a failed save retries with backoff instead of waiting for the next edit.
+  const lastThumbAtRef = useRef(0)
+  const failuresRef = useRef(0)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const THUMB_EVERY = 30_000
+
   const save = useCallback(
-    async (withThumbnail: boolean) => {
-      const state = useEditorStore.getState()
-      if (!state.designId || state.saving || state.readOnly) return
-      state.markSaving()
+    async (withThumbnail: boolean, force = false) => {
+      const state0 = useEditorStore.getState()
+      if (!state0.designId || state0.readOnly) return
+      if (state0.saving) {
+        // a save is in flight: come back right after it so edits made in the
+        // meantime are never left unsent (the autosave timer used to just drop out)
+        if (!retryTimerRef.current) {
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = null
+            if (useEditorStore.getState().dirty) void save(withThumbnail)
+          }, 800)
+        }
+        return
+      }
+      state0.markSaving()
       try {
         let thumbnail: string | null = null
-        if (withThumbnail) {
+        if (withThumbnail && (force || Date.now() - lastThumbAtRef.current > THUMB_EVERY)) {
           thumbnail = (await canvasBridge.captureThumbnail?.()) ?? (await captureThumbnail().catch(() => null))
+          if (thumbnail) lastThumbAtRef.current = Date.now()
         }
+        // read the state AFTER the thumbnail await so the body is the freshest
+        // snapshot, and remember its version to know if edits landed meanwhile
+        const state = useEditorStore.getState()
+        const sentVersion = state.version
         const res = await fetch(`/api/designs/${state.designId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -202,7 +224,7 @@ export default function Editor() {
           useEditorStore.getState().applyRemoteOp({
             seq: 0,
             id: `save-merge-${Date.now()}`,
-            designId: state.designId,
+            designId: state.designId as string,
             actorId: 'server-merge',
             kind: 'pages:replace',
             payload: { pages: saved.pages },
@@ -210,16 +232,63 @@ export default function Editor() {
           })
         }
         useEditorStore.getState().setBaseUpdatedAt(saved.updatedAt ?? null)
-        useEditorStore.getState().markSaved()
+        failuresRef.current = 0
+        if (useEditorStore.getState().version === sentVersion) {
+          useEditorStore.getState().markSaved()
+        } else {
+          // edited while saving: stay dirty and save again right away
+          useEditorStore.setState({ saving: false })
+          if (!retryTimerRef.current) {
+            retryTimerRef.current = setTimeout(() => {
+              retryTimerRef.current = null
+              void save(true)
+            }, 300)
+          }
+        }
       } catch (err) {
         console.error('Autosave failed', err)
         useEditorStore.setState({ saving: false })
+        failuresRef.current += 1
+        if (failuresRef.current === 3) {
+          toast({ title: "Couldn't save yet — retrying", description: 'Your work is kept on this device meanwhile.' })
+        }
+        const delay = Math.min(30_000, 2_000 * 2 ** Math.min(failuresRef.current, 4))
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null
+          if (useEditorStore.getState().dirty) void save(false)
+        }, delay)
       }
       // v0.10: keep the offline mirror fresh whether the save landed or not
       void persistOfflineDoc()
     },
     [persistOfflineDoc]
   )
+
+  // Leaving with unsaved work: warn (browser prompt) and flush as the tab is
+  // hidden — before this, closing within ~1.6 s of an edit silently lost it.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const st = useEditorStore.getState()
+      if (st.readOnly || !st.designId) return
+      if (st.dirty || st.saving) {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    const onHidden = () => {
+      if (document.visibilityState !== 'hidden') return
+      const st = useEditorStore.getState()
+      if (st.designId && !st.readOnly && st.dirty && !st.saving) void save(false)
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      document.removeEventListener('visibilitychange', onHidden)
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+    }
+  }, [save])
 
   // debounced autosave on changes
   useEffect(() => {
@@ -258,6 +327,16 @@ export default function Editor() {
       }
       if (isTyping()) return
 
+      // Enter on a selected text starts typing in it (Canva parity)
+      if (e.key === 'Enter' && !mod && !e.shiftKey && !e.altKey && !state.readOnly && state.editingMode === 'editing' && state.selectedIds.length === 1) {
+        const el = state.pages[state.currentPage].elements.find((x) => x.id === state.selectedIds[0])
+        if (el && el.type === 'text' && !el.locked) {
+          e.preventDefault()
+          state.requestTextEdit(el.id, false)
+          return
+        }
+      }
+
       // v0.3.1: Shift+R toggles rulers & guides
       if (!mod && e.shiftKey && e.key.toLowerCase() === 'r') {
         e.preventDefault()
@@ -290,7 +369,7 @@ export default function Editor() {
       }
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        void save(true)
+        void save(true, true)
         toast({ title: 'Design saved' })
         return
       }
@@ -348,14 +427,7 @@ export default function Editor() {
         const step = e.shiftKey ? 10 : 1
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-        const patch = {}
-        for (const id of state.selectedIds) {
-          const el = state.pages[state.currentPage].elements.find((el) => el.id === id)
-          if (el) {
-            state.updateElementsLive([id], { x: el.x + dx, y: el.y + dy })
-          }
-        }
-        void patch
+        state.nudgeElements(state.selectedIds, dx, dy)
         return
       }
       if (e.key === '+' || e.key === '=') state.zoomIn()
@@ -488,7 +560,7 @@ export default function Editor() {
   const hasPanel = panel !== null
 
   return (
-    <div className="h-screen w-full flex flex-col bg-[#0F1015] overflow-hidden">
+    <div className="h-dvh w-full flex flex-col bg-[#0F1015] overflow-hidden">
       <TopBar onSave={() => save(true)} onShortcuts={() => setShortcutsOpen(true)} />
       {readOnly && (
         <div className="flex items-center justify-center gap-2 bg-[#3B2A00] border-b border-[#F59E0B]/25 px-4 py-1.5 text-[12px] text-[#FBBF24]" role="status">
@@ -507,8 +579,8 @@ export default function Editor() {
           <aside
             className={
               isMobile
-                ? 'fixed inset-x-0 bottom-14 top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
-                : 'w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
+                ? 'cv-sheet-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
+                : 'cv-panel-l w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
             }
           >
             <CommentsPanel />
@@ -520,8 +592,8 @@ export default function Editor() {
           <aside
             className={
               isMobile
-                ? 'fixed inset-x-0 bottom-14 top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
-                : 'w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
+                ? 'cv-sheet-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col rounded-t-2xl border-t border-white/10'
+                : 'cv-panel-l w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
             }
           >
             {isMobile && (
@@ -532,7 +604,7 @@ export default function Editor() {
                 </Button>
               </div>
             )}
-            <div className="flex-1 min-h-0">{renderPanel()}</div>
+            <div key={panel} className="cv-panel-body flex-1 min-h-0">{renderPanel()}</div>
           </aside>
         )}
           </>
@@ -541,6 +613,7 @@ export default function Editor() {
         {/* canvas workspace */}
         <main className="flex-1 relative min-w-0 min-h-0" aria-label="Design canvas">
           <CanvasStage />
+          <EmptyCanvasHint />
           <PageBar />
           <ZoomControls />
           {/* plugin renderers for elements on the canvas (hidden iframes) */}
@@ -549,7 +622,7 @@ export default function Editor() {
 
         {/* v0.5: Animate panel — canva-style right side panel */}
         {animateOpen && (
-          <aside className="w-[300px] bg-[#16181D] border-l border-white/[0.07] flex flex-col shrink-0 hidden md:flex">
+          <aside className="cv-panel-r w-[300px] bg-[#16181D] border-l border-white/[0.07] flex flex-col shrink-0 hidden md:flex">
             <AnimatePanel onClose={() => setAnimateOpen(false)} />
           </aside>
         )}
@@ -557,13 +630,13 @@ export default function Editor() {
 
       {/* mobile contextual action bar (canva mobile: bottom bar on selection) */}
       {isMobile && selectedIds.length > 0 && (
-        <div className="fixed inset-x-0 bottom-14 z-40">
+        <div className="cv-bar-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40">
           <ContextToolbar variant="mobile" />
         </div>
       )}
 
       {/* mobile rail */}
-      <div className="md:hidden border-t border-white/[0.07]">
+      <div className="md:hidden border-t border-white/[0.07] bg-[#1D1F26] pb-[env(safe-area-inset-bottom)]">
         <LeftRail vertical={false} />
       </div>
 
@@ -574,9 +647,9 @@ export default function Editor() {
         </div>
       )}
 
-      <PreviewOverlay />
+      {previewOpen && <PreviewOverlay />}
       {/* v0.18 (Wave 3): present with speaker notes */}
-      <PresenterOverlay />
+      {presentOpen && <PresenterOverlay />}
 
       {/* v0.3.1: image crop dialog */}
       {cropElement && (

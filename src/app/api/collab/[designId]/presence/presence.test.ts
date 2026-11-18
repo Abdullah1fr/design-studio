@@ -13,6 +13,14 @@ const dbMock = vi.hoisted(() => ({
   presence: { upsert: vi.fn(), update: vi.fn() },
 }))
 vi.mock('@/lib/db', () => ({ db: dbMock }))
+const getSessionUser = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/auth/session', () => ({ getSessionUser }))
+// v0.22: the access rules read the admin "anonymous editing" switch
+const appSettings = vi.hoisted(() => ({ anonymousEditing: true }))
+vi.mock('@/lib/admin/config', () => ({
+  getSettings: async () => ({ signupsOpen: true, anonymousEditing: appSettings.anonymousEditing }),
+}))
+
 
 // the route dynamic-imports this for Prisma.JsonNull — stub it
 vi.mock('@/generated/prisma/client', () => ({
@@ -39,11 +47,12 @@ function post(designId: string, opts: { origin?: string } = {}) {
 }
 
 function designRow(overrides: Record<string, unknown> = {}) {
-  return { id: 'd1', deletedAt: null, ...overrides }
+  return { id: 'd1', deletedAt: null, ownerId: null, shareMode: 'private', ...overrides }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  getSessionUser.mockResolvedValue(null)
   dbMock.design.findUnique.mockResolvedValue(designRow())
   dbMock.presence.upsert.mockResolvedValue({})
 })
@@ -76,10 +85,17 @@ describe('POST /api/collab/[designId]/presence (v0.11.8)', () => {
     expect(dbMock.presence.upsert).toHaveBeenCalledOnce()
   })
 
-  it('accepts a read-only viewer heartbeat on an owned design (deliberate)', async () => {
+  it('404s for a private design the caller cannot open', async () => {
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'private' }))
+    const res = await post('d1')
+    expect(res.status).toBe(404)
+    expect(dbMock.presence.upsert).not.toHaveBeenCalled()
+  })
+
+  it('accepts a read-only viewer heartbeat on a view-shared design (deliberate)', async () => {
     // viewers watch live and appear in the room; the events rail is what
     // blocks their mutations — presence itself carries no authority
-    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1' }))
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'view' }))
     const res = await post('d1')
     expect(res.status).toBe(200)
     expect(dbMock.presence.upsert).toHaveBeenCalledOnce()

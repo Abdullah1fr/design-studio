@@ -1,5 +1,7 @@
 'use client'
 
+import { ThemeToggle, applyTheme, currentTheme } from '@/components/ThemeToggle'
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { Home, MessageCircle, Play, Presentation, Share2, ChevronDown, Undo2, Redo2, Download, Github, Cloud, Check, Loader2, Ruler, History, Languages, Wand2, Zap, MousePointer2, Brush, Eye, BookMarked } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
@@ -8,9 +10,7 @@ import { interactionMode } from '@/lib/editor-utils'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { ExportDialog } from './ExportDialog'
 import { ResizeDialog } from './ResizeDialog'
-import { ShareDialog } from './ShareDialog'
 import { VersionHistoryDialog } from './VersionHistoryDialog'
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog'
 import { TranslateDialog } from './TranslateDialog'
@@ -19,6 +19,10 @@ import { PresenceAvatars } from './PresenceAvatars'
 import { useCommentsStore } from '@/lib/comments-store'
 import { markAllCommentsRead } from '@/hooks/use-comments'
 import { ContextToolbar } from './PropertiesBar'
+
+// Loaded on first open only (keeps the editor's first load light).
+const ExportDialog = dynamic(() => import('./ExportDialog').then((m) => m.ExportDialog), { ssr: false })
+const ShareDialog = dynamic(() => import('./ShareDialog').then((m) => m.ShareDialog), { ssr: false })
 
 /** Canva-2026 editor topbar: 56px cyan→purple gradient, white text, File/Resize/Editing left, Preview/Share right. */
 export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; onShortcuts: () => void }) {
@@ -54,6 +58,11 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
   const [exportOpen, setExportOpen] = useState(false)
   const [resizeOpen, setResizeOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  // mount once first opened, then stay mounted (keeps an in-flight export alive after closing)
+  const [exportSeen, setExportSeen] = useState(false)
+  const [shareSeen, setShareSeen] = useState(false)
+  if (exportOpen && !exportSeen) setExportSeen(true)
+  if (shareOpen && !shareSeen) setShareSeen(true)
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [translateOpen, setTranslateOpen] = useState(false)
   const [saveTplOpen, setSaveTplOpen] = useState(false)
@@ -89,6 +98,9 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 bg-[#16181D] border-white/10 text-white">
+          <DropdownMenuItem className="gap-2 sm:hidden" onSelect={() => { applyTheme(currentTheme() === 'light' ? 'dark' : 'light'); window.dispatchEvent(new Event('ds-theme-change')) }}>
+            Switch light / dark
+          </DropdownMenuItem>
           <DropdownMenuItem className="gap-2" onClick={goDashboard}>
             <Home size={15} /> Home
           </DropdownMenuItem>
@@ -146,7 +158,7 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
           drawing directly, where previously only the Tools panel could */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className={item} aria-label="Editing mode">
+          <button className={cn(item, "hidden sm:flex")} aria-label="Editing mode">
             {mode === 'viewing' ? <Eye size={13} className="text-white/80" /> : mode === 'draw' ? <Brush size={13} className="text-white/80" /> : <MousePointer2 size={13} className="text-white/80" />}
             {mode === 'viewing' ? 'Viewing' : mode === 'draw' ? 'Draw' : 'Editing'} <ChevronDown size={12} className="opacity-70" />
           </button>
@@ -165,13 +177,13 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
       </DropdownMenu>
 
       {/* title + save state */}
-      <div className="flex items-center gap-2 min-w-0 ml-1">
+      <div className="flex items-center gap-2 min-w-0 ml-1 flex-1 sm:flex-none">
         <input
           value={name}
           onChange={(e) => rename(e.target.value)}
           onBlur={() => void onSave()}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          className="text-sm font-semibold bg-transparent text-white outline-none rounded-lg px-2 py-1.5 hover:bg-white/15 focus:bg-white/20 min-w-0 w-32 sm:w-48 truncate placeholder:text-white/60"
+          className="text-sm font-semibold bg-transparent text-white outline-none rounded-lg px-2 py-1.5 hover:bg-white/15 focus:bg-white/20 min-w-0 w-full sm:w-48 truncate placeholder:text-white/60"
           aria-label="Design name"
           maxLength={80}
           placeholder="Untitled design"
@@ -228,17 +240,18 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
         >
           <Presentation size={14} /> Present
         </button>
+        <ThemeToggle className="hidden sm:inline-flex text-white hover:bg-white/15" />
         <Button size="sm" className="btn-cv-white h-10 px-4 sm:px-5 gap-1.5 font-semibold" onClick={() => setShareOpen(true)}>
           <Share2 size={15} /> <span className="hidden sm:inline">Share</span>
         </Button>
-        <Button size="icon" variant="ghost" className="rounded-lg text-white hover:bg-white/15 hover:text-white" onClick={() => setExportOpen(true)} aria-label="Download" title="Download">
+        <Button size="icon" variant="ghost" className="hidden sm:inline-flex rounded-lg text-white hover:bg-white/15 hover:text-white" onClick={() => setExportOpen(true)} aria-label="Download" title="Download">
           <Download size={17} />
         </Button>
       </div>
 
-      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+      {(exportOpen || exportSeen) && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
       <ResizeDialog open={resizeOpen} onOpenChange={setResizeOpen} />
-      <ShareDialog open={shareOpen} onOpenChange={setShareOpen} />
+      {(shareOpen || shareSeen) && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} />}
       <VersionHistoryDialog open={versionsOpen} onOpenChange={setVersionsOpen} />
       <SaveAsTemplateDialog open={saveTplOpen} onOpenChange={setSaveTplOpen} />
       <TranslateDialog open={translateOpen} onOpenChange={setTranslateOpen} />

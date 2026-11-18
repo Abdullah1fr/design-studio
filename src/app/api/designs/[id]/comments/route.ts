@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { withLogging } from '@/lib/observability'
+import { guardDesign } from '@/lib/auth/design-guard'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -12,9 +13,11 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
  * GET /api/designs/[id]/comments — all comment threads for a design.
  * POST — add a comment (top-level pin or reply via parentId).
  */
-async function __canvix_get(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __canvix_get(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   try {
+    const guard = await guardDesign(req, id)
+    if (!guard.ok) return guard.response
     const comments = await db.comment.findMany({
       where: { designId: id },
       orderBy: [{ createdAt: 'asc' }],
@@ -62,6 +65,9 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ i
   const limit = checkRateLimit(req, 'comments:create')
   if (!limit.ok) return rateLimitResponse(limit)
   try {
+    // v0.22: anyone who can VIEW the design may comment (Canva parity)
+    const guard = await guardDesign(req, designId)
+    if (!guard.ok) return guard.response
     const body = (await req.json().catch(() => ({}))) as CommentBody
 
     const text = (body.body ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, 2000)

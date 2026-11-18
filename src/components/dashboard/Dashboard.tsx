@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Search,
   Plus,
@@ -45,7 +46,7 @@ import { useEditorStore } from '@/store/editor-store'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DesignPreview } from '@/components/design-preview'
+import { LazyPreview, ProgressiveGrid } from '@/components/template-lazy'
 import { McpCard } from '@/components/dashboard/McpCard'
 import { AuthDialog } from '@/components/auth/AuthDialog'
 import { useAuth, adoptAllDesigns, adoptDesign } from '@/lib/auth/client'
@@ -280,6 +281,17 @@ export function Dashboard() {
   // ── actions ─────────────────────────────────────────────────
   // v0.14 (D6): anything created from this dashboard is born inside the
   // folder the user is currently viewing (null = the root)
+  // v0.22: designs belong to accounts — a signed-out create is refused by the
+  // server (ANON_DISABLED); send the person to sign in instead of a dead-end toast
+  const createFailed = (error: unknown, fallback: string) => {
+    if (error instanceof ApiError && error.code === 'ANON_DISABLED') {
+      toast({ title: 'Sign in to create designs', description: 'Your designs are saved to your account.' })
+      setAuthOpen(true)
+      return
+    }
+    apiErrorToast(error, fallback)
+  }
+
   const startBlank = async (w: number, h: number, name?: string) => {
     setCreating(true)
     try {
@@ -293,7 +305,7 @@ export function Dashboard() {
       openEditor(record)
       loadEditorDesign(record)
     } catch (error) {
-      apiErrorToast(error, 'Could not create design')
+      createFailed(error, 'Could not create design')
     } finally {
       setCreating(false)
     }
@@ -320,7 +332,7 @@ export function Dashboard() {
     } catch (error) {
       // v0.8: “Could not open template” now explains itself (migration/host
       // switch issues include the exact fix instead of a dead end).
-      apiErrorToast(error, 'Could not open template')
+      createFailed(error, 'Could not open template')
     } finally {
       setCreating(false)
     }
@@ -435,10 +447,41 @@ export function Dashboard() {
     }
   }
 
+  // primary navigation (desktop rail + mobile bottom bar) with a scroll-spy highlight
+  const [navActive, setNavActive] = useState<string>('home')
+  useEffect(() => {
+    const ids = ['cv-templates', 'cv-recents', 'cv-brand']
+    const els = ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e)
+    if (!els.length || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (hit) setNavActive(hit.target.id.replace('cv-', ''))
+        else if (window.scrollY < 120) setNavActive('home')
+      },
+      { rootMargin: '-15% 0px -70% 0px' },
+    )
+    els.forEach((e) => io.observe(e))
+    const onScroll = () => { if (window.scrollY < 120) setNavActive('home') }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { io.disconnect(); window.removeEventListener('scroll', onScroll) }
+  })
+  const NAV_ITEMS: { label: string; icon: typeof LayoutGrid; key: string; target?: string }[] = [
+    { label: 'Home', icon: LayoutGrid, key: 'home' },
+    { label: 'Templates', icon: LayoutTemplate, key: 'templates', target: 'templates' },
+    { label: 'Projects', icon: FolderOpen, key: 'recents', target: 'recents' },
+    { label: 'Brand', icon: BookMarked, key: 'brand', target: 'brand' },
+  ]
+  const goNav = (item: { key: string; target?: string }) => {
+    setNavActive(item.key)
+    if (item.target) document.getElementById(`cv-${item.target}`)?.scrollIntoView({ behavior: 'smooth' })
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   return (
-    <div className="min-h-screen flex bg-[#1F142E] text-[#EDEEF2]">
+    <div className="min-h-dvh flex bg-[#1F142E] text-[#EDEEF2] pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* ── Canva-style left rail (desktop) ── */}
-      <nav className="hidden md:flex w-[72px] shrink-0 flex-col items-center bg-[#1C1229] border-r border-white/[0.06] py-3 gap-1 sticky top-0 h-screen" aria-label="Primary">
+      <nav className="hidden md:flex w-[72px] shrink-0 flex-col items-center bg-[#1C1229] border-r border-white/[0.06] py-3 gap-1 sticky top-0 h-dvh" aria-label="Primary">
         <button
           onClick={() => setCustomOpen(true)}
           className="h-9 w-9 rounded-full bg-[#7630D7] hover:bg-[#8B5CF6] text-white flex items-center justify-center shadow-lg shadow-[#7630D7]/40 transition-colors"
@@ -448,26 +491,24 @@ export function Dashboard() {
           <Plus size={20} />
         </button>
         <div className="h-3" />
-        {[
-          { label: 'Home', icon: LayoutGrid, active: true },
-          { label: 'Templates', icon: LayoutTemplate, target: 'templates' },
-          { label: 'Projects', icon: FolderOpen, target: 'recents' },
-          { label: 'Brand', icon: BookMarked, target: 'brand' },
-        ].map((item) => (
-          <button
-            key={item.label}
-            onClick={() => item.target && document.getElementById(`cv-${item.target}`)?.scrollIntoView({ behavior: 'smooth' })}
-            className={cn(
-              'w-14 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-colors',
-              item.active ? 'bg-[#2A2C35] text-white' : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
-            )}
-            aria-label={item.label}
-            aria-current={item.active ? 'page' : undefined}
-          >
-            <item.icon size={19} />
-            <span className="text-[9px] font-medium leading-none">{item.label}</span>
-          </button>
-        ))}
+        {NAV_ITEMS.map((item) => {
+          const active = navActive === item.key
+          return (
+            <button
+              key={item.label}
+              onClick={() => goNav(item)}
+              className={cn(
+                'w-14 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-all duration-200',
+                active ? 'bg-[#2A2C35] text-white' : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+              )}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+            >
+              <item.icon size={19} />
+              <span className="text-[9px] font-medium leading-none">{item.label}</span>
+            </button>
+          )
+        })}
         <div className="mt-auto flex flex-col items-center gap-2">
           {user?.admin && (
             <a
@@ -518,6 +559,7 @@ export function Dashboard() {
             />
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
             <Button
               size="sm"
               className="btn-cv rounded-full px-4 gap-1.5 h-10"
@@ -718,8 +760,8 @@ export function Dashboard() {
               })}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-            {filteredTemplates.map((t) => (
+          <ProgressiveGrid className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-4" items={filteredTemplates} step={18}>
+            {(t) => (
               <button
                 key={t.slug}
                 onClick={() => startFromTemplate(t)}
@@ -731,7 +773,7 @@ export function Dashboard() {
                   className="relative rounded-xl overflow-hidden border border-white/10 shadow-lg shadow-black/30 group-hover:shadow-xl group-hover:-translate-y-0.5 transition-all bg-[#0F1015]"
                   style={{ aspectRatio: `${t.width} / ${t.height}` }}
                 >
-                  <DesignPreview page={t.pages[0]} width={t.width} height={t.height} />
+                  <LazyPreview page={t.pages[0]} width={t.width} height={t.height} />
                   <div className="absolute inset-0 bg-[#7630D7]/0 group-hover:bg-[#7630D7]/15 transition-colors" />
                   <span className="absolute top-2 right-2 h-6 w-6 rounded-full bg-[#7630D7] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                     <Plus size={14} />
@@ -753,8 +795,8 @@ export function Dashboard() {
                 <div className="mt-2 text-sm font-medium truncate text-white/85 group-hover:text-[#A78BFA] transition-colors">{t.name}</div>
                 <div className="text-xs text-white/40">{t.width} × {t.height}</div>
               </button>
-            ))}
-          </div>
+            )}
+          </ProgressiveGrid>
         </section>
 
         {/* ── Brand kit ── */}
@@ -927,7 +969,7 @@ export function Dashboard() {
                     aria-label={`Open ${d.name}`}
                   >
                     {d.thumbnail ? (
-                      <img src={d.thumbnail} alt={d.name} className="w-full h-full object-cover" />
+                      <img src={d.thumbnail} alt={d.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <span className="absolute inset-0 flex items-center justify-center text-white/30 text-xs font-medium">
                         {d.width} × {d.height}
@@ -1066,7 +1108,7 @@ export function Dashboard() {
                         style={{ aspectRatio: `${d.width} / ${d.height}` }}
                       >
                         {d.thumbnail ? (
-                          <img src={d.thumbnail} alt={d.name} className="w-full h-full object-cover" />
+                          <img src={d.thumbnail} alt={d.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         ) : (
                           <span className="absolute inset-0 flex items-center justify-center text-white/30 text-xs font-medium">
                             {d.width} × {d.height}
@@ -1131,10 +1173,42 @@ export function Dashboard() {
       </footer>
       </div>{/* end flex-1 column */}
 
+      {/* ── mobile bottom navigation ── */}
+      <nav
+        className="md:hidden fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#1C1229]/95 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]"
+        aria-label="Primary"
+      >
+        <div className="grid grid-cols-5 h-16 items-center px-1">
+          {NAV_ITEMS.slice(0, 2).map((item) => {
+            const active = navActive === item.key
+            return (
+              <button key={item.key} onClick={() => goNav(item)} aria-current={active ? 'page' : undefined} aria-label={item.label}
+                className={cn('flex flex-col items-center justify-center gap-1 h-full transition-colors', active ? 'text-white' : 'text-white/50')}>
+                <span className={cn('h-7 w-12 rounded-full flex items-center justify-center transition-colors', active && 'bg-[#7630D7]/35')}><item.icon size={19} /></span>
+                <span className="text-[10px] font-medium leading-none">{item.label}</span>
+              </button>
+            )
+          })}
+          <button onClick={() => setCustomOpen(true)} aria-label="Create a design" className="flex items-center justify-center h-full">
+            <span className="h-12 w-12 -mt-5 rounded-full bg-[#7630D7] text-white flex items-center justify-center shadow-lg shadow-[#7630D7]/50 active:scale-95 transition-transform"><Plus size={22} /></span>
+          </button>
+          {NAV_ITEMS.slice(2).map((item) => {
+            const active = navActive === item.key
+            return (
+              <button key={item.key} onClick={() => goNav(item)} aria-current={active ? 'page' : undefined} aria-label={item.label}
+                className={cn('flex flex-col items-center justify-center gap-1 h-full transition-colors', active ? 'text-white' : 'text-white/50')}>
+                <span className={cn('h-7 w-12 rounded-full flex items-center justify-center transition-colors', active && 'bg-[#7630D7]/35')}><item.icon size={19} /></span>
+                <span className="text-[10px] font-medium leading-none">{item.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+
       {/* ── Canva-style “Get help” FAB ── */}
       <button
         onClick={() => setHelpOpen(true)}
-        className="fixed bottom-5 right-5 z-50 h-12 w-12 rounded-full bg-[#7630D7] hover:bg-[#8B5CF6] text-white flex items-center justify-center shadow-xl shadow-[#7630D7]/40 transition-colors"
+        className="hidden md:flex fixed bottom-5 right-5 z-50 h-12 w-12 rounded-full bg-[#7630D7] hover:bg-[#8B5CF6] text-white flex items-center justify-center shadow-xl shadow-[#7630D7]/40 transition-colors"
         aria-label="Get help"
         title="Get help"
       >

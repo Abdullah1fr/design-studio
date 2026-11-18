@@ -47,7 +47,7 @@ export function ZoomControls() {
 
   return (
     <div className="absolute bottom-3 right-3 z-30 flex items-center gap-0.5 rounded-xl bg-[#1D1F26]/95 backdrop-blur border border-white/10 shadow-xl shadow-black/40 px-1 py-1">
-      <button className="h-10 w-10 rounded-xl flex items-center justify-center text-white/75 hover:bg-white/10 hover:text-white" onClick={zoomOut} aria-label="Zoom out" title="Zoom out">
+      <button className="hidden md:flex h-10 w-10 rounded-xl items-center justify-center text-white/75 hover:bg-white/10 hover:text-white" onClick={zoomOut} aria-label="Zoom out" title="Zoom out">
         <ZoomOut size={16} />
       </button>
       <button
@@ -60,7 +60,7 @@ export function ZoomControls() {
       >
         {percent}% <ChevronsUpDown size={11} className="opacity-50" />
       </button>
-      <button className="h-10 w-10 rounded-xl flex items-center justify-center text-white/75 hover:bg-white/10 hover:text-white" onClick={zoomIn} aria-label="Zoom in" title="Zoom in">
+      <button className="hidden md:flex h-10 w-10 rounded-xl items-center justify-center text-white/75 hover:bg-white/10 hover:text-white" onClick={zoomIn} aria-label="Zoom in" title="Zoom in">
         <ZoomIn size={16} />
       </button>
       <span className="h-5 w-px bg-white/15 mx-0.5" aria-hidden="true" />

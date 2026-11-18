@@ -46,7 +46,14 @@ const Sep = () => <div className="cv-menu-sep" />
 
 export function CanvasContextMenu({ state, onClose }: { state: ContextMenuState; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const store = useEditorStore()
+  // narrow subscriptions: only what the menu RENDERS from. Actions are read
+  // from getState() at click time, so the menu no longer re-renders on every
+  // store write (it used to subscribe to the whole store).
+  const selectedIds = useEditorStore((st) => st.selectedIds)
+  const pages = useEditorStore((st) => st.pages)
+  const currentPage = useEditorStore((st) => st.currentPage)
+  const manualGuides = useEditorStore((st) => st.manualGuides)
+  const act = useEditorStore.getState
 
   useEffect(() => {
     const onDown = (e: Event) => {
@@ -66,57 +73,56 @@ export function CanvasContextMenu({ state, onClose }: { state: ContextMenuState;
     }
   }, [onClose])
 
-  const selectedIds = store.selectedIds
   const canGroup = selectedIds.length >= 2
   // per-page guides (v0.3.2)
-  const pageId = store.pages[store.currentPage]?.id
-  const pageGuidesCount = store.manualGuides.filter((g) => g.pageId === pageId).length
-  const canUngroup = store.pages[store.currentPage].elements.some(
+  const pageId = pages[currentPage]?.id
+  const pageGuidesCount = manualGuides.filter((g) => g.pageId === pageId).length
+  const canUngroup = pages[currentPage].elements.some(
     (el) => selectedIds.includes(el.id) && isGroup(el)
   )
-  const hasLocked = store.pages[store.currentPage].elements.some(
+  const hasLocked = pages[currentPage].elements.some(
     (el) => selectedIds.includes(el.id) && el.locked
   )
-  const anyHidden = store.pages[store.currentPage].elements.some(
+  const anyHidden = pages[currentPage].elements.some(
     (el) => selectedIds.includes(el.id) && !el.visible
   )
 
   // v0.3.1: crop entry applies to a single selected image
   const singleImage = selectedIds.length === 1
-    ? store.pages[store.currentPage].elements.find((el) => el.id === selectedIds[0] && el.type === 'image')
+    ? pages[currentPage].elements.find((el) => el.id === selectedIds[0] && el.type === 'image')
     : undefined
 
   const elementItems: Item[] = [
-    { label: 'Copy', icon: Copy, kbd: 'Ctrl+C', onSelect: () => store.copySelection() },
-    { label: 'Cut', icon: Scissors, kbd: 'Ctrl+X', onSelect: () => { store.cutSelection() } },
-    { label: 'Duplicate', icon: CopyPlus, kbd: 'Ctrl+D', onSelect: () => store.duplicateSelection() },
-    ...(singleImage ? [{ label: 'Crop image', icon: Crop, onSelect: () => store.openCrop(singleImage.id) }] : []),
+    { label: 'Copy', icon: Copy, kbd: 'Ctrl+C', onSelect: () => act().copySelection() },
+    { label: 'Cut', icon: Scissors, kbd: 'Ctrl+X', onSelect: () => { act().cutSelection() } },
+    { label: 'Duplicate', icon: CopyPlus, kbd: 'Ctrl+D', onSelect: () => act().duplicateSelection() },
+    ...(singleImage ? [{ label: 'Crop image', icon: Crop, onSelect: () => act().openCrop(singleImage.id) }] : []),
     Sep as unknown as Item,
-    { label: 'Bring to front', icon: BringToFront, onSelect: () => selectedIds.forEach((id) => store.moveLayer(id, 'front')) },
-    { label: 'Bring forward', icon: ArrowUpToLine, onSelect: () => selectedIds.forEach((id) => store.moveLayer(id, 'up')) },
-    { label: 'Send backward', icon: ArrowDownToLine, onSelect: () => selectedIds.forEach((id) => store.moveLayer(id, 'down')) },
-    { label: 'Send to back', icon: SendToBack, onSelect: () => selectedIds.forEach((id) => store.moveLayer(id, 'back')) },
+    { label: 'Bring to front', icon: BringToFront, onSelect: () => selectedIds.forEach((id) => act().moveLayer(id, 'front')) },
+    { label: 'Bring forward', icon: ArrowUpToLine, onSelect: () => selectedIds.forEach((id) => act().moveLayer(id, 'up')) },
+    { label: 'Send backward', icon: ArrowDownToLine, onSelect: () => selectedIds.forEach((id) => act().moveLayer(id, 'down')) },
+    { label: 'Send to back', icon: SendToBack, onSelect: () => selectedIds.forEach((id) => act().moveLayer(id, 'back')) },
     Sep as unknown as Item,
-    { label: 'Group', icon: Group, kbd: 'Ctrl+G', disabled: !canGroup, onSelect: () => store.groupSelection() },
-    { label: 'Ungroup', icon: Ungroup, kbd: 'Ctrl+Shift+G', disabled: !canUngroup, onSelect: () => store.ungroupSelection() },
-    { label: hasLocked ? 'Unlock' : 'Lock', icon: hasLocked ? Unlock : Lock, kbd: 'Ctrl+L', onSelect: () => store.setLock(selectedIds, !hasLocked) },
-    { label: anyHidden ? 'Show' : 'Hide', icon: anyHidden ? Eye : EyeOff, onSelect: () => store.setVisible(selectedIds, anyHidden) },
+    { label: 'Group', icon: Group, kbd: 'Ctrl+G', disabled: !canGroup, onSelect: () => act().groupSelection() },
+    { label: 'Ungroup', icon: Ungroup, kbd: 'Ctrl+Shift+G', disabled: !canUngroup, onSelect: () => act().ungroupSelection() },
+    { label: hasLocked ? 'Unlock' : 'Lock', icon: hasLocked ? Unlock : Lock, kbd: 'Ctrl+L', onSelect: () => act().setLock(selectedIds, !hasLocked) },
+    { label: anyHidden ? 'Show' : 'Hide', icon: anyHidden ? Eye : EyeOff, onSelect: () => act().setVisible(selectedIds, anyHidden) },
     Sep as unknown as Item,
-    { label: 'Delete', icon: Trash2, kbd: 'DEL', danger: true, onSelect: () => store.deleteSelection() },
+    { label: 'Delete', icon: Trash2, kbd: 'DEL', danger: true, onSelect: () => act().deleteSelection() },
   ]
 
   const pageItems: Item[] = [
-    { label: 'Paste', icon: ClipboardPaste, kbd: 'Ctrl+V', onSelect: () => store.pasteClipboard() },
-    { label: 'Select all', icon: MousePointerClick, kbd: 'Ctrl+A', onSelect: () => store.setSelection(store.pages[store.currentPage].elements.filter((e) => !e.locked).map((e) => e.id)) },
+    { label: 'Paste', icon: ClipboardPaste, kbd: 'Ctrl+V', onSelect: () => act().pasteClipboard() },
+    { label: 'Select all', icon: MousePointerClick, kbd: 'Ctrl+A', onSelect: () => act().setSelection(pages[currentPage].elements.filter((e) => !e.locked).map((e) => e.id)) },
     ...(pageGuidesCount > 0
-      ? [{ label: `Clear guides (${pageGuidesCount})`, icon: Ruler, onSelect: () => store.clearManualGuides() }]
+      ? [{ label: `Clear guides (${pageGuidesCount})`, icon: Ruler, onSelect: () => act().clearManualGuides() }]
       : []),
     Sep as unknown as Item,
-    { label: 'Add page', icon: FilePlus2, onSelect: () => store.addPage() },
-    { label: 'Duplicate page', icon: SquareStack, onSelect: () => store.duplicatePage(store.currentPage) },
-    { label: 'Page background', icon: Palette, onSelect: () => store.setPanel('background') },
+    { label: 'Add page', icon: FilePlus2, onSelect: () => act().addPage() },
+    { label: 'Duplicate page', icon: SquareStack, onSelect: () => act().duplicatePage(currentPage) },
+    { label: 'Page background', icon: Palette, onSelect: () => act().setPanel('background') },
     Sep as unknown as Item,
-    { label: 'Delete page', icon: Trash2, kbd: 'DEL', danger: true, onSelect: () => store.deletePage(store.currentPage) },
+    { label: 'Delete page', icon: Trash2, kbd: 'DEL', danger: true, onSelect: () => act().deletePage(currentPage) },
   ]
 
   const items = state.kind === 'element' ? elementItems : pageItems

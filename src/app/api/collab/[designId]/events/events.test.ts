@@ -20,6 +20,12 @@ vi.mock('@/lib/db', () => ({ db: dbMock }))
 const getSessionUser = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/auth/session', () => ({ getSessionUser }))
 
+// v0.22: the access rules read the admin "anonymous editing" switch
+const appSettings = vi.hoisted(() => ({ anonymousEditing: true }))
+vi.mock('@/lib/admin/config', () => ({
+  getSettings: async () => ({ signupsOpen: true, anonymousEditing: appSettings.anonymousEditing }),
+}))
+
 import { NextRequest } from 'next/server'
 import { POST } from './route'
 
@@ -48,11 +54,12 @@ function post(
 }
 
 function designRow(overrides: Record<string, unknown> = {}) {
-  return { id: 'd1', deletedAt: null, ownerId: null, ...overrides }
+  return { id: 'd1', deletedAt: null, ownerId: null, shareMode: 'private', ...overrides }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  appSettings.anonymousEditing = true
   getSessionUser.mockResolvedValue(null)
   dbMock.design.findUnique.mockResolvedValue(designRow())
   dbMock.designEvent.createMany.mockResolvedValue({ count: 1 })
@@ -81,8 +88,41 @@ describe('POST /api/collab/[designId]/events — access enforcement (v0.11.8)', 
     expect(dbMock.designEvent.createMany).not.toHaveBeenCalled()
   })
 
-  it('blocks a signed-out visitor from flushing ops to an owned design', async () => {
-    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1' }))
+  it('a private design is a flat 404 for anyone but the owner (nothing persisted)', async () => {
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'private' }))
+    getSessionUser.mockResolvedValue(OTHER)
+    const res = await post('d1')
+    expect(res.status).toBe(404)
+    expect(dbMock.designEvent.createMany).not.toHaveBeenCalled()
+  })
+
+  it('a signed-in user can flush ops to a design shared as "edit"', async () => {
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'edit' }))
+    getSessionUser.mockResolvedValue(OTHER)
+    const res = await post('d1')
+    expect(res.status).toBe(200)
+    expect(dbMock.designEvent.createMany).toHaveBeenCalledOnce()
+  })
+
+  it('a signed-out visitor cannot edit an "edit" link while anonymous editing is off', async () => {
+    appSettings.anonymousEditing = false
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'edit' }))
+    const res = await post('d1')
+    expect(res.status).toBe(403)
+    expect(dbMock.designEvent.createMany).not.toHaveBeenCalled()
+  })
+
+  it('an unclaimed (ownerless) design is read-only for everyone while anonymous editing is off', async () => {
+    appSettings.anonymousEditing = false
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: null }))
+    getSessionUser.mockResolvedValue(OTHER)
+    const res = await post('d1')
+    expect(res.status).toBe(403)
+    expect(dbMock.designEvent.createMany).not.toHaveBeenCalled()
+  })
+
+  it('blocks a signed-out visitor from flushing ops to a view-only design', async () => {
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'view' }))
     getSessionUser.mockResolvedValue(null)
     const res = await post('d1')
     expect(res.status).toBe(403)
@@ -92,15 +132,15 @@ describe('POST /api/collab/[designId]/events — access enforcement (v0.11.8)', 
     expect(dbMock.presence.upsert).not.toHaveBeenCalled()
   })
 
-  it('blocks a second account from flushing ops to an owned design', async () => {
-    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1' }))
+  it('blocks a second account from flushing ops to a view-only design', async () => {
+    dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: 'owner-1', shareMode: 'view' }))
     getSessionUser.mockResolvedValue(OTHER)
     const res = await post('d1')
     expect(res.status).toBe(403)
     expect(dbMock.designEvent.createMany).not.toHaveBeenCalled()
   })
 
-  it('accepts an anonymous flush to an ownerless design (link = edit, by design)', async () => {
+  it('accepts an anonymous flush to an ownerless design only when anonymous editing is ON', async () => {
     dbMock.design.findUnique.mockResolvedValue(designRow({ ownerId: null }))
     getSessionUser.mockResolvedValue(null)
     const res = await post('d1')

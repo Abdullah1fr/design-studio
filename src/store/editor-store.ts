@@ -166,6 +166,9 @@ interface EditorState {
   addElement: (el: AnyElement) => void
   updateElementsLive: (ids: string[], patch: Partial<Record<string, unknown>>) => void
   updateElements: (ids: string[], patch: Partial<Record<string, unknown>>) => void
+  /** move elements by (dx,dy) in ONE store write; locked elements stay put.
+   *  Consecutive nudges within 600 ms share a single undo step. */
+  nudgeElements: (ids: string[], dx: number, dy: number) => void
   deleteSelection: () => void
   duplicateSelection: () => void
   copySelection: () => void
@@ -215,6 +218,11 @@ interface EditorState {
   resizePage: (pageId: string, width: number, height: number) => void
   /** v0.18 (Wave 3): speaker notes for one page */
   setPageNotes: (pageId: string, notes: string) => void
+  /** v0.22: ask the canvas to open the inline text editor for an element
+   *  (new text, Enter on a selected text). `selectAll` selects the placeholder. */
+  editRequest: { id: string; selectAll: boolean } | null
+  requestTextEdit: (id: string, selectAll?: boolean) => void
+  clearEditRequest: () => void
   setTool: (t: 'select' | 'draw') => void
   setDrawColor: (c: string) => void
   setDrawSize: (n: number) => void
@@ -289,6 +297,7 @@ const cloneAllPages = (pages: PageData[]): PageData[] => pages.map(clonePage)
 const ZOOM_MIN = 0.05
 const ZOOM_MAX = 8
 const HISTORY_LIMIT = 60
+let lastNudgeAt = 0
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   designId: null,
@@ -332,6 +341,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   versions: [],
   cropTargetId: null,
   readOnly: false,
+  editRequest: null,
+  requestTextEdit: (id, selectAll = false) => set({ editRequest: { id, selectAll } }),
+  clearEditRequest: () => set({ editRequest: null }),
 
   loadDesign: (d) => {
     set({
@@ -525,6 +537,26 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   updateElements: (ids, patch) => {
     get().pushHistory()
     get().updateElementsLive(ids, patch)
+  },
+  nudgeElements: (ids, dx, dy) => {
+    if (get().readOnly || (!dx && !dy)) return
+    const { pages, currentPage } = get()
+    const idSet = new Set(ids)
+    const targets = pages[currentPage].elements.filter((e) => idSet.has(e.id) && !e.locked)
+    if (!targets.length) return
+    const now = Date.now()
+    // a burst of arrow presses = one undo step (otherwise 60 presses flood history)
+    if (now - lastNudgeAt > 600) get().pushHistory()
+    lastNudgeAt = now
+    const h = nowHlc()
+    const moved = new Map<string, { x: number; y: number; _m: string }>(
+      targets.map((e) => [e.id, { x: e.x + dx, y: e.y + dy, _m: h }] as const)
+    )
+    const next = pages.map((p, i) =>
+      i !== currentPage ? p : { ...p, elements: p.elements.map((e) => (moved.has(e.id) ? ({ ...e, ...moved.get(e.id)! } as AnyElement) : e)) }
+    )
+    set({ pages: next, version: get().version + 1, dirty: true })
+    for (const [id, patch] of moved) emit({ kind: 'elements:update', pageId: next[currentPage].id, ids: [id], patch })
   },
 
   deleteSelection: () => {

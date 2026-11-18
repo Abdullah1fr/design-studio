@@ -149,13 +149,16 @@ function DrawTab() {
 }
 
 function PositionTab() {
-  const store = useEditorStore()
-  const selected = selectedElements(store)
-  const page = currentPageData(store)
-  const width = store.width
-  const height = store.height
-  const moveLayer = store.moveLayer
-  const updateElements = store.updateElements
+  // narrow subscriptions (was the whole store): re-render only on document / selection / size changes
+  const pages = useEditorStore((s) => s.pages)
+  const currentPage = useEditorStore((s) => s.currentPage)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const width = useEditorStore((s) => s.width)
+  const height = useEditorStore((s) => s.height)
+  const moveLayer = useEditorStore((s) => s.moveLayer)
+  const updateElements = useEditorStore((s) => s.updateElements)
+  const selected = selectedElements({ pages, currentPage, selectedIds })
+  const page = currentPageData({ pages, currentPage })
 
   if (!selected.length) {
     return (

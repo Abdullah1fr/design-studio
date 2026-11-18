@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/prisma/client'
 import { db } from '@/lib/db'
-import { resolveDesignAccess, NOT_YOUR_DESIGN } from '@/lib/auth/design-guard'
+import { resolveDesignAccess, guardDesign, NOT_YOUR_DESIGN } from '@/lib/auth/design-guard'
 import { withLogging } from '@/lib/observability'
 
 // GET /api/designs/[id]/versions — list server-side version snapshots (newest first)
-async function __canvix_get(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function __canvix_get(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
+    // v0.22: version snapshots hold the full document — same view rule as the design itself
+    const guard = await guardDesign(req, id)
+    if (!guard.ok) return guard.response
     const versions = await db.designVersion.findMany({
       where: { designId: id },
       orderBy: { createdAt: 'desc' },

@@ -81,6 +81,10 @@ model Design {
   // design created before attribution existed (claimable only via the
   // explicit per-design adopt endpoint).
   anonKey    String?
+  // v0.22: link sharing, Canva-style. 'private' = only the owner can open it;
+  // 'view' = anyone with the link can open it read-only; 'edit' = anyone with
+  // the link can edit (signed-in only unless anonymous editing is enabled).
+  shareMode  String          @default("private")
   // v0.14 (D6): dashboard organization — the folder this design is
   // filed under. null = "All designs" (the root; unchanged pre-v0.14
   // behaviour). Deleting a folder unfiles its designs (SetNull) — a

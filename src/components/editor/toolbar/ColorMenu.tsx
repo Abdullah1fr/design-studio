@@ -231,7 +231,7 @@ export function ColorMenu({ value, onChange, gradient, onGradient, title = 'Colo
                       {(['from', 'to'] as const).map((stop) => (
                         <label key={stop} className="relative flex-1 cursor-pointer" title={`Gradient ${stop}`}>
                           <span className="flex items-center gap-1.5 h-7 rounded-lg bg-white/[0.06] border border-white/10 px-2">
-                            <span className="h-4 w-4 rounded border border-black/10" style={{ background: gradient[stop] }} />
+                            <span className="h-4 w-4 rounded border border-white/20" style={{ background: gradient[stop] }} />
                             <span className="text-[10px] text-white/60 capitalize">{stop}</span>
                           </span>
                           <input

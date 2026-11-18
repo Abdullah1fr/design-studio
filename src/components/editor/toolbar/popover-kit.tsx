@@ -1,7 +1,28 @@
 'use client'
 
-import { useRef, useState, ReactNode } from 'react'
+import { useCallback, useRef, useState, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { useEditorStore } from '@/store/editor-store'
+
+/**
+ * One undo step per slider / number gesture, recorded BEFORE the first change.
+ * (The old pattern re-applied the value on pointer-up through updateElements(),
+ * which snapshots the state AFTER the live edits — so the first Ctrl+Z restored
+ * the same value and looked broken, and keyboard / number-field edits were never
+ * in history at all.)  `begin()` is idempotent per gesture; `end()` closes it.
+ */
+export function useEditGesture() {
+  const open = useRef(false)
+  const begin = useCallback(() => {
+    if (open.current) return
+    open.current = true
+    useEditorStore.getState().pushHistory()
+  }, [])
+  const end = useCallback(() => {
+    open.current = false
+  }, [])
+  return { begin, end }
+}
 
 /** shared anchored popover for the context toolbar (canva .cv-pop style) */
 export function ToolbarPopover({
@@ -56,7 +77,6 @@ export function SliderRow({
   step,
   defaultValue,
   onChange,
-  onCommit,
   format,
 }: {
   label: string
@@ -66,9 +86,15 @@ export function SliderRow({
   step: number
   defaultValue?: number
   onChange: (v: number) => void
+  /** @deprecated history is recorded by the slider itself (before the change); kept so call sites compile */
   onCommit?: (v: number) => void
   format?: (v: number) => string
 }) {
+  const gesture = useEditGesture()
+  const change = (v: number) => {
+    gesture.begin()
+    onChange(v)
+  }
   return (
     <div className="mb-3.5 last:mb-0">
       <div className="flex items-center justify-between mb-1.5">
@@ -81,9 +107,9 @@ export function SliderRow({
           step={step}
           onChange={(e) => {
             const v = Number(e.target.value)
-            if (!Number.isNaN(v)) onChange(v)
+            if (!Number.isNaN(v)) change(v)
           }}
-          onBlur={() => onCommit?.(value)}
+          onBlur={gesture.end}
           className="h-7 w-16 rounded-lg bg-white/[0.07] border border-white/10 px-2 text-[12px] text-white outline-none focus:border-[#7630D7] [color-scheme:dark]"
           aria-label={label}
         />
@@ -96,8 +122,10 @@ export function SliderRow({
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={() => onCommit?.(value)}
+        onChange={(e) => change(Number(e.target.value))}
+        onPointerUp={gesture.end}
+        onKeyUp={gesture.end}
+        onBlur={gesture.end}
         aria-label={`${label} slider`}
       />
       {format && <div className="text-[10px] text-white/40 mt-1">{format(value)}</div>}

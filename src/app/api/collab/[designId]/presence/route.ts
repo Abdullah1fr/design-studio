@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isSameOrigin, CSRF_REJECTED } from '@/lib/auth/csrf'
+import { guardDesign } from '@/lib/auth/design-guard'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { withLogging } from '@/lib/observability'
 
@@ -40,13 +41,9 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ d
     // and read-only viewers ON PURPOSE: they are legitimate room members,
     // and a presence row carries no document authority (element ops go
     // through /events, which enforces ownership since v0.11.8).
-    const design = await db.design.findUnique({
-      where: { id: designId },
-      select: { id: true, deletedAt: true },
-    })
-    if (!design || design.deletedAt) {
-      return NextResponse.json({ error: 'Design not found.' }, { status: 404 })
-    }
+    // v0.22: viewers need view access (private designs are a flat 404)
+    const guard = await guardDesign(req, designId)
+    if (!guard.ok) return guard.response
 
     const name = (body.name ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 40) || 'Guest'
     const color = HEX_COLOR.test(body.color ?? '') ? body.color! : '#7630D7'

@@ -47,6 +47,7 @@ async function __canvix_get(req: NextRequest, { params }: { params: Promise<{ id
       ...design,
       pages: design.pages ?? [],
       readOnly: !access.canEdit,
+      isOwner: !!access.user && access.user.id === design.ownerId,
       seq: maxEvent ? Number(maxEvent._max.id ?? 0) : 0,
     })
   } catch (error) {

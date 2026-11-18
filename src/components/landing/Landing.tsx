@@ -1,5 +1,8 @@
 'use client'
 
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { Reveal } from '@/components/ui/reveal'
+import { FONTS } from '@/lib/fonts/catalog'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -30,13 +33,13 @@ import { useAuth } from '@/lib/auth/client'
 
 function EditorMockup() {
   return (
-    <div className="relative w-full aspect-[16/10] rounded-2xl border border-black/10 bg-white shadow-2xl shadow-violet-900/10 overflow-hidden">
+    <div className="relative w-full aspect-[16/10] rounded-2xl border border-white/10 bg-[#16181D] shadow-2xl shadow-black/50 overflow-hidden">
       {/* window chrome */}
-      <div className="flex items-center gap-2 px-4 py-2.5 bg-[#F4F5F7] border-b border-black/5">
+      <div className="flex items-center gap-2 px-4 py-2.5 bg-[#22242C] border-b border-white/10">
         <span className="h-2.5 w-2.5 rounded-full bg-[#FF5C8A]" />
         <span className="h-2.5 w-2.5 rounded-full bg-[#FFD166]" />
         <span className="h-2.5 w-2.5 rounded-full bg-[#34C77B]" />
-        <span className="ml-3 flex-1 max-w-[280px] h-4 rounded bg-white border border-black/5" />
+        <span className="ml-3 flex-1 max-w-[280px] h-4 rounded bg-[#16181D] border border-white/10" />
       </div>
       <div className="flex h-[calc(100%-37px)]">
         {/* dark rail */}
@@ -53,13 +56,13 @@ function EditorMockup() {
           ))}
         </div>
         {/* panel */}
-        <div className="w-16 sm:w-24 bg-white border-r border-black/5 p-2 grid grid-cols-2 gap-2 content-start">
+        <div className="w-16 sm:w-24 bg-[#16181D] border-r border-white/10 p-2 grid grid-cols-2 gap-2 content-start">
           {['#FF5C8A', '#00C4CC', '#7D2AE8', '#FFD166', '#34C77B', '#0F4C4C'].map((c) => (
             <div key={c} className="aspect-square rounded-md" style={{ background: c }} />
           ))}
         </div>
         {/* canvas workspace */}
-        <div className="flex-1 bg-[#E9EAF0] flex items-center justify-center p-4">
+        <div className="flex-1 bg-[#0B0C10] flex items-center justify-center p-4">
           <div className="relative w-52 h-40 sm:w-64 sm:h-48 rounded-lg overflow-hidden shadow-lg" style={{ background: 'linear-gradient(135deg,#FF5C8A,#FFB84C)' }}>
             <div className="absolute top-3 left-3 w-8 h-8 rounded bg-white/80 animate-float" />
             <div className="absolute top-9 left-3 right-3">
@@ -140,19 +143,20 @@ export function Landing() {
   const { user } = useAuth()
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-dvh flex flex-col bg-[#0F1015]">
       {/* ── Nav ── */}
-      <header className="sticky top-0 z-50 border-b border-black/5 bg-white/80 backdrop-blur-lg">
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0F1015]/80 backdrop-blur-lg">
         <nav className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between">
           <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Design Studio home">
             <Logo size={30} />
           </button>
           <div className="hidden md:flex items-center gap-1 text-sm font-medium text-muted-foreground">
-            <a href="#features" className="px-3 py-2 rounded-lg hover:bg-black/5 hover:text-foreground transition">Features</a>
-            <a href="#templates" className="px-3 py-2 rounded-lg hover:bg-black/5 hover:text-foreground transition">Templates</a>
-            <a href="#opensource" className="px-3 py-2 rounded-lg hover:bg-black/5 hover:text-foreground transition">Open source</a>
+            <a href="#features" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Features</a>
+            <a href="#templates" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Templates</a>
+            <a href="#opensource" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Open source</a>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer">
               <Button variant="ghost" size="sm" className="rounded-full gap-1.5">
                 <Github size={16} /> <span className="hidden sm:inline">GitHub</span>
@@ -177,7 +181,7 @@ export function Landing() {
           <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full blur-3xl opacity-20 bg-[#7D2AE8]" aria-hidden="true" />
           <div className="absolute -bottom-40 -left-32 h-96 w-96 rounded-full blur-3xl opacity-20 bg-[#00C4CC]" aria-hidden="true" />
           <div className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-28 text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-[#7D2AE8] shadow-sm animate-fade-up">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#16181D] px-4 py-1.5 text-xs font-semibold text-[#B794F6] shadow-sm animate-fade-up">
               <Sparkles size={14} /> Free forever · No account needed · MIT licensed
             </div>
             <h1 className="mt-6 text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] animate-fade-up delay-100">
@@ -205,11 +209,11 @@ export function Landing() {
         </section>
 
         {/* ── Stats strip ── */}
-        <section className="border-y border-black/5 bg-[#FAFAFC]">
+        <section className="border-y border-white/10 bg-white/[0.03]">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
             {[
               ['MIT', 'license'],
-              ['369', 'fonts'],
+              [String(FONTS.length), 'fonts'],
               ['366', 'templates'],
               ['562+', 'icons'],
             ].map(([num, label]) => (
@@ -229,13 +233,14 @@ export function Landing() {
           <p className="mt-4 text-center text-muted-foreground max-w-2xl mx-auto">
             A full creative workspace with professional editing, templates, effects and export tools — built for your ideas.
           </p>
+          <Reveal>
           <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {FEATURES.map((f) => (
               <div
                 key={f.title}
-                className="group rounded-2xl border border-black/8 bg-white p-6 hover:shadow-lg hover:shadow-black/5 hover:border-[#00C4CC]/40 transition-all"
+                className="group rounded-2xl border border-white/10 bg-[#16181D] p-6 hover:shadow-lg hover:shadow-black/40 hover:border-[#00C4CC]/40 transition-all"
               >
-                <div className="h-11 w-11 rounded-xl flex items-center justify-center bg-brand-gradient-soft text-[#7D2AE8] group-hover:scale-105 transition-transform">
+                <div className="h-11 w-11 rounded-xl flex items-center justify-center bg-brand-gradient-soft text-[#B794F6] group-hover:scale-105 transition-transform">
                   <f.icon size={20} />
                 </div>
                 <h3 className="mt-4 font-bold">{f.title}</h3>
@@ -243,10 +248,11 @@ export function Landing() {
               </div>
             ))}
           </div>
+          </Reveal>
         </section>
 
         {/* ── Templates ── */}
-        <section id="templates" className="bg-[#FAFAFC] border-y border-black/5 py-20 sm:py-28">
+        <section id="templates" className="bg-white/[0.03] border-y border-white/10 py-20 sm:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="text-center">
               <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
@@ -256,6 +262,7 @@ export function Landing() {
                 Sized and styled for every platform. Open one, tweak everything.
               </p>
             </div>
+            <Reveal>
             <div className="mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               {TEMPLATE_SHOWCASE.map((t) => (
                 <button
@@ -265,7 +272,7 @@ export function Landing() {
                   aria-label={`Open ${t.label} templates`}
                 >
                   <div
-                    className="aspect-[4/5] rounded-xl overflow-hidden shadow-sm group-hover:shadow-xl group-hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-3 border border-black/5"
+                    className="aspect-[4/5] rounded-xl overflow-hidden shadow-sm group-hover:shadow-xl group-hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-3 border border-white/10"
                     style={{ background: `linear-gradient(140deg, ${t.from}, ${t.to})` }}
                   >
                     <t.icon size={22} className={t.dark ? 'text-[#1F2226]' : 'text-white'} />
@@ -273,12 +280,13 @@ export function Landing() {
                       {t.title}
                     </div>
                   </div>
-                  <div className="mt-2 text-sm font-medium text-center group-hover:text-[#7D2AE8] transition-colors">
+                  <div className="mt-2 text-sm font-medium text-center group-hover:text-[#B794F6] transition-colors">
                     {t.label}
                   </div>
                 </button>
               ))}
             </div>
+            </Reveal>
             <div className="mt-10 text-center">
               <Button variant="outline" className="rounded-full px-6 gap-2" onClick={goDashboard}>
                 Browse all templates <ArrowRight size={16} />
@@ -289,9 +297,10 @@ export function Landing() {
 
         {/* ── Open source ── */}
         <section id="opensource" className="mx-auto max-w-7xl px-4 sm:px-6 py-20 sm:py-28">
+          <Reveal>
           <div className="grid lg:grid-cols-2 gap-10 lg:gap-14 items-center">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-[#7D2AE8] shadow-sm">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#16181D] px-4 py-1.5 text-xs font-semibold text-[#B794F6] shadow-sm">
                 <Star size={14} /> Built in the open
               </div>
               <h2 className="mt-5 text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
@@ -319,8 +328,8 @@ export function Landing() {
               </div>
             </div>
             {/* terminal framed like the editor mockup above — same window-chrome motif */}
-            <div className="rounded-2xl border border-black/10 bg-white shadow-2xl shadow-violet-900/10 overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-2.5 bg-[#F4F5F7] border-b border-black/5">
+            <div className="rounded-2xl border border-white/10 bg-[#16181D] shadow-2xl shadow-black/50 overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-2.5 bg-[#22242C] border-b border-white/10">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#FF5C8A]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#FFD166]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#34C77B]" />
@@ -336,11 +345,12 @@ export function Landing() {
               </div>
             </div>
           </div>
+          </Reveal>
         </section>
       </main>
 
       {/* ── Footer ── */}
-      <footer className="mt-auto border-t border-black/5 bg-white">
+      <footer className="mt-auto border-t border-white/10 bg-[#0F1015]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Logo size={24} />

@@ -11,7 +11,7 @@ import { readDesignIdFromLocation, isDesignPath, replaceUrl } from '@/lib/design
 const Editor = dynamic(() => import('@/components/editor/Editor'), {
   ssr: false,
   loading: () => (
-    <div className="h-screen w-full flex items-center justify bg-[#E9EAF0]">
+    <div className="h-dvh w-full flex items-center justify-center bg-[#0F1015]">
       <div className="flex flex-col items-center gap-4">
         <div className="h-10 w-10 rounded-full border-4 border-[#00C4CC] border-t-transparent animate-spin" />
         <p className="text-sm text-muted-foreground font-medium">Loading editor…</p>
@@ -67,24 +67,28 @@ export function AppShell() {
   // e2e target); production builds compile it out entirely.
   if (view === 'editor') {
     return (
-      <ErrorBoundary label="editor">
-        <Editor />
-        <DevCrashProbe />
-      </ErrorBoundary>
+      <div key="editor" className="cv-view">
+        <ErrorBoundary label="editor">
+          <Editor />
+          <DevCrashProbe />
+        </ErrorBoundary>
+      </div>
     )
   }
   if (view === 'dashboard') {
     return (
-      <ErrorBoundary label="dashboard">
-        <Dashboard />
-      </ErrorBoundary>
+      <div key="dashboard" className="cv-view">
+        <ErrorBoundary label="dashboard">
+          <Dashboard />
+        </ErrorBoundary>
+      </div>
     )
   }
   return (
-    <>
+    <div key="landing" className="cv-view">
       <DeepLinkHandler />
       <DevCrashHook />
       <Landing />
-    </>
+    </div>
   )
 }

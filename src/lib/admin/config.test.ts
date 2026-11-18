@@ -124,7 +124,7 @@ describe('maskApiKey (v0.16 A1)', () => {
 describe('cached reads (v0.16 A1)', () => {
   it('defaults when the table is empty', async () => {
     expect(await getFeatures()).toEqual(DEFAULT_FEATURES)
-    expect(await getSettings()).toEqual({ signupsOpen: true, anonymousEditing: true })
+    expect(await getSettings()).toEqual({ signupsOpen: true, anonymousEditing: false })
     expect(await getProviderOverride()).toBeNull()
     expect(await getModels()).toEqual({})
   })
@@ -137,7 +137,7 @@ describe('cached reads (v0.16 A1)', () => {
     expect((await getFeatures()).magicWrite).toBe(false)
     expect((await getFeatures()).assistant).toBe(true)
     expect((await getSettings()).signupsOpen).toBe(false)
-    expect((await getSettings()).anonymousEditing).toBe(true)
+    expect((await getSettings()).anonymousEditing).toBe(false)
   })
 
   it('ignores a corrupt provider row (fails back to env behaviour)', async () => {

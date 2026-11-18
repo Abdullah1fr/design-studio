@@ -37,11 +37,14 @@ function colorDistance(a: string, b: string): number {
  *  following the browser across devices); localStorage stays as the
  *  offline fallback and write-behind cache. */
 export function BrandPanel() {
-  const state = useEditorStore()
-  const brand = state.brand
-  const setBrand = state.setBrand
-  const updateElements = state.updateElements
-  const selected = selectedElements(state)
+  // narrow subscriptions (was the whole store)
+  const brand = useEditorStore((s) => s.brand)
+  const setBrand = useEditorStore((s) => s.setBrand)
+  const updateElements = useEditorStore((s) => s.updateElements)
+  const pages = useEditorStore((s) => s.pages)
+  const currentPage = useEditorStore((s) => s.currentPage)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const selected = selectedElements({ pages, currentPage, selectedIds })
   const logoInputRef = useRef<HTMLInputElement>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
 

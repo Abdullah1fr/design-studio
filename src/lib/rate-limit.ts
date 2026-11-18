@@ -50,6 +50,8 @@ export type RateLimitBucket =
   | 'comfyui:generate'
   | 'library:manifest'
   | 'library:file'
+  | 'fonts:css'
+  | 'fonts:file'
 
 export interface RateLimitConfig {
   /** window length in milliseconds */
@@ -110,6 +112,9 @@ export const RATE_LIMITS: Record<RateLimitBucket, RateLimitConfig> = {
   // audition/insert, and a scroll of thumbnails can burst — generous caps
   'library:manifest': { windowMs: 60_000, max: 60 },
   'library:file': { windowMs: 60_000, max: 600 },
+  // first-party font relay (the CDN absorbs repeats; these count cache misses)
+  'fonts:css': { windowMs: 60_000, max: 300 },
+  'fonts:file': { windowMs: 60_000, max: 1500 },
 }
 
 export function rateLimitsDisabled(): boolean {

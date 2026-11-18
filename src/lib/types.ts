@@ -65,6 +65,8 @@ export const SPEED_PRESETS: Record<AnimationSpeed, number> = { slow: 1.4, medium
 
 /** Canva-style text effects (v0.3: aligned to canva 2026 naming) */
 export type TextEffect = 'none' | 'shadow' | 'lift' | 'hollow' | 'neon' | 'echo' | 'glow' | 'outline' | 'background' | 'splice'
+  | 'longshadow' | 'retro' | 'glitch' | 'sticker'
+  | 'extrude' | 'pop' | 'emboss' | 'double'
 
 export const TEXT_EFFECTS: { id: TextEffect; label: string }[] = [
   { id: 'none', label: 'None' },
@@ -77,7 +79,37 @@ export const TEXT_EFFECTS: { id: TextEffect; label: string }[] = [
   { id: 'splice', label: 'Splice' },
   { id: 'neon', label: 'Neon' },
   { id: 'echo', label: 'Echo' },
+  { id: 'longshadow', label: 'Long shadow' },
+  { id: 'retro', label: 'Retro' },
+  { id: 'glitch', label: 'Glitch' },
+  { id: 'sticker', label: 'Sticker' },
+  { id: 'extrude', label: '3D' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'emboss', label: 'Emboss' },
+  { id: 'double', label: 'Double' },
 ]
+
+/** Which presets expose which tuning controls in the Effects panel. */
+export const TEXT_EFFECT_CONTROLS: Record<TextEffect, { color: boolean; strength: boolean; angle: boolean }> = {
+  none: { color: false, strength: false, angle: false },
+  shadow: { color: true, strength: true, angle: true },
+  lift: { color: true, strength: true, angle: true },
+  glow: { color: true, strength: true, angle: false },
+  hollow: { color: true, strength: true, angle: false },
+  outline: { color: true, strength: true, angle: false },
+  background: { color: true, strength: false, angle: false },
+  splice: { color: false, strength: false, angle: false },
+  neon: { color: true, strength: true, angle: false },
+  echo: { color: true, strength: true, angle: true },
+  longshadow: { color: true, strength: true, angle: true },
+  retro: { color: true, strength: true, angle: true },
+  glitch: { color: false, strength: true, angle: false },
+  sticker: { color: true, strength: true, angle: false },
+  extrude: { color: true, strength: true, angle: true },
+  pop: { color: true, strength: true, angle: true },
+  emboss: { color: false, strength: true, angle: false },
+  double: { color: true, strength: true, angle: false },
+}
 
 export interface ShadowConfig {
   enabled: boolean
@@ -95,6 +127,19 @@ export interface GradientFill {
   /** linear direction in degrees (0 = →, 90 = ↓) */
   angle: number
 }
+
+/**
+ * Interactions: what happens when a viewer clicks / taps an element in
+ * Preview, Present and shared views (never in the editor itself — there a
+ * click just selects). Works on ANY element type, so a play triangle, a
+ * button shape, a photo or a group can all trigger it.
+ *  - sound: plays an audio file (media-store `/api/media/<id>`, library or
+ *    https URL). Clicking again restarts it.
+ *  - link: opens an http(s) / mailto URL in a new tab.
+ */
+export type ElementAction =
+  | { kind: 'sound'; src: string; name?: string; volume?: number }
+  | { kind: 'link'; url: string }
 
 export interface BaseElement {
   id: string
@@ -116,6 +161,8 @@ export interface BaseElement {
    *  (0..1, undefined/0 = off). Applied in preview/present playback and
    *  video export — see src/lib/media/beat-detect.ts. */
   beatPulse?: number
+  /** Interactions: click/tap behaviour in Preview / Present / shared views. */
+  action?: ElementAction
   /** v0.10 offline-merge: hybrid-logical-clock stamp of the last write to
    * this element ("w:counter:actor"). Older documents lack it — treated as
    * epoch "0" so stamped writes deterministically win over legacy state.
@@ -172,6 +219,12 @@ export interface TextElement extends BaseElement {
   effectBackground?: string
   /** canva-style effect preset */
   effect?: TextEffect
+  /** effect tuning (all optional; absent = the preset's own default) */
+  effectColor?: string
+  /** 0..100, default 50 — scales blur / distance / thickness */
+  effectStrength?: number
+  /** 0..360 degrees, 0 = →, 90 = ↓ (shadow-like presets) */
+  effectAngle?: number
   /** v0.18 (Wave 3) auto-fit — shrink the font (never grow) so the
    *  text fits the element box. Derived at render time; the authored
    *  `fontSize` is preserved. See lib/text-fit.ts. */

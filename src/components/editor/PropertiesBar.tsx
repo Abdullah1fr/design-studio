@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Bold, Italic, Underline, Strikethrough, CaseUpper, AlignLeft, AlignCenter, AlignRight,
   AlignJustify, Minus, Plus, LetterText, Percent, Sparkles, Move, CopyPlus, Trash2,
@@ -27,8 +27,10 @@ import { FontDropdown } from './toolbar/FontDropdown'
 import { ColorMenu } from './toolbar/ColorMenu'
 import { IMAGE_FILTER_PRESETS, applyPresetToImageData, isImageFilterId, clampFilterIntensity } from '@/lib/image-filters'
 import { MASK_SHAPES, MASK_SHAPE_LABELS, isMaskShape, maskPolygon } from '@/lib/shapes'
+import { TEXT_EFFECT_CONTROLS } from '@/lib/types'
 import { useLoadedImage } from './canvas/use-loaded-image'
-import { ToolbarPopover, SliderRow, IconTile } from './toolbar/popover-kit'
+import { ToolbarPopover, SliderRow, IconTile, useEditGesture } from './toolbar/popover-kit'
+import { ActionPopover } from './toolbar/ActionPopover'
 import { BgRemoverPopover, MagicEraserPopover, EnhanceButton, UpscaleButton, BrushEraserDialog, AltTextPopover } from './ImageAI'
 
 const ALIGN_ICONS = {
@@ -49,17 +51,33 @@ const EFFECT_PREVIEW: Record<string, React.CSSProperties> = {
   splice: { textShadow: '0 -2px 0 rgba(255,255,255,0.4), 0 2px 0 rgba(255,255,255,0.4)' },
   neon: { textShadow: '0 0 6px #7630D7, 0 0 14px #7630D7, 0 0 22px #9954FF' },
   echo: { textShadow: '4px 4px 0 rgba(255,255,255,0.35)' },
+  longshadow: { textShadow: '1px 1px 0 #7630D7, 2px 2px 0 #7630D7, 3px 3px 0 #7630D7, 4px 4px 0 #7630D7, 5px 5px 0 #7630D7' },
+  retro: { textShadow: '2px 2px 0 #FF5C8A, 4px 4px 0 #1F2226' },
+  glitch: { textShadow: '-2px 0 #FF2D55, 2px 0 #00E5FF' },
+  sticker: { color: '#1F2226', WebkitTextStroke: '4px #FFFFFF', paintOrder: 'stroke fill' },
+  extrude: { textShadow: '1px 1px 0 #3a1a6e, 2px 2px 0 #3a1a6e, 3px 3px 0 #3a1a6e, 4px 5px 0 #3a1a6e' },
+  pop: { color: '#FFE066', textShadow: '2px 2px 0 #1F2226', WebkitTextStroke: '1.5px #1F2226', paintOrder: 'stroke fill' },
+  emboss: { color: '#C9C9D4', textShadow: '-1px -1px 0 rgba(255,255,255,0.9), 1px 1px 0 rgba(0,0,0,0.5)' },
+  double: { color: '#1F2226', WebkitTextStroke: '5px #FF5C8A', paintOrder: 'stroke fill' },
 }
 
 /** canva-style contextual toolbar. Desktop: rendered inside the topbar row. Mobile: bottom bar. */
 export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'mobile' }) {
-  const state = useEditorStore()
-  const sel = selectedElements(state)
+  // Narrow subscriptions (was `useEditorStore()` = the WHOLE store): the
+  // toolbar re-renders only when the document or selection changes, not on
+  // zoom, collaborator cursors, save flags, viewport…  Actions come from
+  // getState() at click time.
+  const pages = useEditorStore((s) => s.pages)
+  const currentPage = useEditorStore((s) => s.currentPage)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const update = useEditorStore((s) => s.updateElements)
+  const updateLive = useEditorStore((s) => s.updateElementsLive)
+  const act = useEditorStore.getState
+  const state = useMemo(() => ({ pages, currentPage, selectedIds }), [pages, currentPage, selectedIds])
+  const sel = useMemo(() => selectedElements(state), [state])
   if (sel.length === 0) return null
 
   const ids = sel.map((e) => e.id)
-  const update = state.updateElements
-  const updateLive = state.updateElementsLive
 
   const first = sel[0]
   const isMulti = sel.length > 1
@@ -97,19 +115,19 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
       {isMulti ? (
         <>
           <span className="text-[12px] font-semibold text-white/85 px-2 shrink-0">{sel.length} selected</span>
-          <TBtn onClick={() => state.groupSelection()} disabled={!canGroup} title="Group (Ctrl+G)" ariaLabel="Group">
+          <TBtn onClick={() => act().groupSelection()} disabled={!canGroup} title="Group (Ctrl+G)" ariaLabel="Group">
             <Group size={15} />
           </TBtn>
-          <TBtn onClick={() => state.ungroupSelection()} disabled={!canUngroup} title="Ungroup (Ctrl+Shift+G)" ariaLabel="Ungroup">
+          <TBtn onClick={() => act().ungroupSelection()} disabled={!canUngroup} title="Ungroup (Ctrl+Shift+G)" ariaLabel="Ungroup">
             <Ungroup size={15} />
           </TBtn>
           <Divider />
           <PositionPopover ids={ids} count={sel.length} />
           <Divider />
-          <TBtn onClick={() => state.duplicateSelection()} title="Duplicate (Ctrl+D)" ariaLabel="Duplicate">
+          <TBtn onClick={() => act().duplicateSelection()} title="Duplicate (Ctrl+D)" ariaLabel="Duplicate">
             <CopyPlus size={15} />
           </TBtn>
-          <TBtn onClick={() => state.deleteSelection()} title="Delete (Del)" ariaLabel="Delete" danger>
+          <TBtn onClick={() => act().deleteSelection()} title="Delete (Del)" ariaLabel="Delete" danger>
             <Trash2 size={15} />
           </TBtn>
         </>
@@ -291,38 +309,67 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
           </ToolbarPopover>
 
           {/* effects */}
-          <ToolbarPopover width={264} trigger={(open) => (
+          <ToolbarPopover width={288} trigger={(open) => (
             <button className="cv-tbtn gap-1 !px-2.5" data-active={open} aria-label="Effects" title="Effects">
               <Sparkles size={14} /> <span className="text-[12px] hidden lg:inline">Effects</span>
             </button>
           )}>
             <div className="text-[12px] font-bold text-white/90 mb-2">Text effects</div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5 max-h-[250px] overflow-y-auto pr-0.5">
               {TEXT_EFFECTS.map((fx) => (
                 <button
                   key={fx.id}
                   onClick={() => update(ids, { effect: fx.id })}
                   className={cn(
-                    'flex flex-col items-center justify-center rounded-lg py-2 gap-1 border transition-colors',
-                    text.effect === fx.id ? 'bg-white/[0.14] border-white/30' : 'border-white/[0.09] hover:bg-white/[0.07]'
+                    'flex flex-col items-center justify-center rounded-lg py-2 gap-1 border transition-colors min-w-0',
+                    (text.effect ?? 'none') === fx.id ? 'bg-white/[0.14] border-white/30' : 'border-white/[0.09] hover:bg-white/[0.07]'
                   )}
                   aria-label={`Effect ${fx.label}`}
                 >
-                  <span className="text-[19px] leading-none text-white" style={{ fontFamily: 'Poppins', ...EFFECT_PREVIEW[fx.id] }}>Ag</span>
-                  <span className="text-[9.5px] text-white/65 font-medium">{fx.label}</span>
+                  <span className="text-[18px] leading-none text-white" style={{ fontFamily: 'Poppins', fontWeight: 700, ...EFFECT_PREVIEW[fx.id] }}>Ag</span>
+                  <span className="text-[9px] text-white/65 font-medium truncate max-w-full px-0.5">{fx.label}</span>
                 </button>
               ))}
             </div>
-            {text.effect === 'background' && (
-              <div className="mt-2.5 border-t border-white/[0.08] pt-2.5">
-                <div className="text-[11px] text-white/60 mb-1.5 font-medium">Background block</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {['#EFEFEF', '#7630D7', '#00C4CC', '#FF5C8A', '#1F2226', '#FFE066'].map((c) => (
-                    <button key={c} className="cv-swatch h-6 w-6" style={{ background: c }} onClick={() => update(ids, { effectBackground: c })} data-selected={text.effectBackground === c} aria-label={`Background ${c}`} />
-                  ))}
+            {(() => {
+              const ctl = TEXT_EFFECT_CONTROLS[text.effect ?? 'none']
+              if (!ctl || (!ctl.color && !ctl.strength && !ctl.angle && text.effect !== 'background')) return null
+              return (
+                <div className="mt-2.5 border-t border-white/[0.08] pt-2.5 space-y-1">
+                  {ctl.color && (
+                    <div className="flex items-center gap-2 pb-1">
+                      <span className="text-[11px] text-white/60 w-[72px]">Colour</span>
+                      <ColorMenu
+                        value={text.effectColor ?? text.fill}
+                        onChange={(c, committed) => committed ? update(ids, { effectColor: c }) : updateLive(ids, { effectColor: c })}
+                        title="Effect colour"
+                      />
+                      {text.effectColor && (
+                        <button className="text-[10.5px] text-white/55 hover:text-white underline" onClick={() => update(ids, { effectColor: undefined })}>Auto</button>
+                      )}
+                    </div>
+                  )}
+                  {ctl.strength && (
+                    <SliderRow label="Intensity" value={text.effectStrength ?? 50} min={0} max={100} step={1}
+                      onChange={(v) => updateLive(ids, { effectStrength: v })} />
+                  )}
+                  {ctl.angle && (
+                    <SliderRow label="Direction" value={text.effectAngle ?? (text.effect === 'extrude' ? 60 : (text.effect === 'echo' || text.effect === 'longshadow' || text.effect === 'retro' || text.effect === 'pop') ? 45 : 90)} min={0} max={360} step={5}
+                      onChange={(v) => updateLive(ids, { effectAngle: v })} format={(v) => `${v}°`} />
+                  )}
+                  {text.effect === 'background' && (
+                    <div>
+                      <div className="text-[11px] text-white/60 mb-1.5 font-medium">Background block</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['#EFEFEF', '#7630D7', '#00C4CC', '#FF5C8A', '#1F2226', '#FFE066'].map((c) => (
+                          <button key={c} className="cv-swatch h-6 w-6" style={{ background: c }} onClick={() => update(ids, { effectBackground: c })} data-selected={text.effectBackground === c} aria-label={`Background ${c}`} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </ToolbarPopover>
 
           <Divider />
@@ -436,7 +483,7 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
         </>
       ) : image ? (
         <>
-          <TBtn onClick={() => state.openCrop(image.id)} title="Crop image" ariaLabel="Crop image">
+          <TBtn onClick={() => act().openCrop(image.id)} title="Crop image" ariaLabel="Crop image">
             <Crop size={14} />
           </TBtn>
           {/* v0.18 (Wave 3): shape masks */}
@@ -605,6 +652,14 @@ export function ContextToolbar({ variant = 'topbar' }: { variant?: 'topbar' | 'm
           <PositionPopover ids={ids} count={1} element={first} />
         </>
       ) : null}
+
+      {/* ── Interactions: click action — available on any single-selected element ── */}
+      {!isMulti && (
+        <>
+          <Divider />
+          <ActionPopover el={first} ids={ids} />
+        </>
+      )}
 
       {/* ── v0.11: Beat Sync — available on any single-selected element ── */}
       {!isMulti && beatSource && (
@@ -862,15 +917,18 @@ function EmbedToolbar({ embed, ids }: { embed: EmbedElement; ids: string[] }) {
 
 /** canva position popover: arrange 2×2 + align 6 + advanced W/H/X/Y/rotate */
 function PositionPopover({ ids, count, element }: { ids: string[]; count: number; element?: AnyElement }) {
-  const store = useEditorStore()
-  const el = element ?? selectedElements(store)[0]
+  const pages = useEditorStore((s) => s.pages)
+  const currentPage = useEditorStore((s) => s.currentPage)
+  const selectedIds = useEditorStore((s) => s.selectedIds)
+  const act = useEditorStore.getState
+  const el = element ?? selectedElements({ pages, currentPage, selectedIds })[0]
 
   const [ratio, setRatio] = useState(false)
   const W = el?.width ?? 0
   const H = el?.height ?? 0
 
   const setSize = (w: number, h: number) => {
-    store.updateElements(ids, { width: Math.max(4, Math.round(w)), height: Math.max(4, Math.round(h)) })
+    act().updateElements(ids, { width: Math.max(4, Math.round(w)), height: Math.max(4, Math.round(h)) })
   }
 
   return (
@@ -884,21 +942,21 @@ function PositionPopover({ ids, count, element }: { ids: string[]; count: number
     >
       {/* arrange 2×2 */}
       <div className="grid grid-cols-2 gap-1 mb-2.5">
-        <IconTile icon={<ArrowUpToLine size={15} />} label="Forward" onClick={() => ids.forEach((id) => store.moveLayer(id, 'up'))} />
-        <IconTile icon={<ArrowDownToLine size={15} />} label="Backward" onClick={() => ids.forEach((id) => store.moveLayer(id, 'down'))} />
-        <IconTile icon={<BringToFront size={15} />} label="To front" onClick={() => ids.forEach((id) => store.moveLayer(id, 'front'))} />
-        <IconTile icon={<SendToBack size={15} />} label="To back" onClick={() => ids.forEach((id) => store.moveLayer(id, 'back'))} />
+        <IconTile icon={<ArrowUpToLine size={15} />} label="Forward" onClick={() => ids.forEach((id) => act().moveLayer(id, 'up'))} />
+        <IconTile icon={<ArrowDownToLine size={15} />} label="Backward" onClick={() => ids.forEach((id) => act().moveLayer(id, 'down'))} />
+        <IconTile icon={<BringToFront size={15} />} label="To front" onClick={() => ids.forEach((id) => act().moveLayer(id, 'front'))} />
+        <IconTile icon={<SendToBack size={15} />} label="To back" onClick={() => ids.forEach((id) => act().moveLayer(id, 'back'))} />
       </div>
 
       <div className="border-t border-white/[0.08] pt-2 mb-2.5">
         <div className="text-[10px] font-semibold text-white/45 uppercase tracking-wide mb-1.5">Align to page</div>
         <div className="grid grid-cols-3 gap-1">
-          <IconTile icon={<AlignVerticalJustifyStart size={15} />} label="Top" onClick={() => store.alignElements(ids, 'top')} />
-          <IconTile icon={<AlignVerticalJustifyCenter size={15} />} label="Middle" onClick={() => store.alignElements(ids, 'cy')} />
-          <IconTile icon={<AlignVerticalJustifyEnd size={15} />} label="Bottom" onClick={() => store.alignElements(ids, 'bottom')} />
-          <IconTile icon={<AlignHorizontalJustifyStart size={15} />} label="Left" onClick={() => store.alignElements(ids, 'left')} />
-          <IconTile icon={<AlignHorizontalJustifyCenter size={15} />} label="Centre" onClick={() => store.alignElements(ids, 'cx')} />
-          <IconTile icon={<AlignHorizontalJustifyEnd size={15} />} label="Right" onClick={() => store.alignElements(ids, 'right')} />
+          <IconTile icon={<AlignVerticalJustifyStart size={15} />} label="Top" onClick={() => act().alignElements(ids, 'top')} />
+          <IconTile icon={<AlignVerticalJustifyCenter size={15} />} label="Middle" onClick={() => act().alignElements(ids, 'cy')} />
+          <IconTile icon={<AlignVerticalJustifyEnd size={15} />} label="Bottom" onClick={() => act().alignElements(ids, 'bottom')} />
+          <IconTile icon={<AlignHorizontalJustifyStart size={15} />} label="Left" onClick={() => act().alignElements(ids, 'left')} />
+          <IconTile icon={<AlignHorizontalJustifyCenter size={15} />} label="Centre" onClick={() => act().alignElements(ids, 'cx')} />
+          <IconTile icon={<AlignHorizontalJustifyEnd size={15} />} label="Right" onClick={() => act().alignElements(ids, 'right')} />
         </div>
       </div>
 
@@ -906,8 +964,8 @@ function PositionPopover({ ids, count, element }: { ids: string[]; count: number
         <div className="border-t border-white/[0.08] pt-2 mb-2.5">
           <div className="text-[10px] font-semibold text-white/45 uppercase tracking-wide mb-1.5">Distribute</div>
           <div className="grid grid-cols-3 gap-1">
-            <IconTile icon={<AlignHorizontalDistributeCenter size={15} />} label="Spacing H" onClick={() => store.distributeElements(ids, 'x')} />
-            <IconTile icon={<AlignVerticalDistributeCenter size={15} />} label="Spacing V" onClick={() => store.distributeElements(ids, 'y')} />
+            <IconTile icon={<AlignHorizontalDistributeCenter size={15} />} label="Spacing H" onClick={() => act().distributeElements(ids, 'x')} />
+            <IconTile icon={<AlignVerticalDistributeCenter size={15} />} label="Spacing V" onClick={() => act().distributeElements(ids, 'y')} />
           </div>
         </div>
       )}
@@ -928,9 +986,9 @@ function PositionPopover({ ids, count, element }: { ids: string[]; count: number
             </button>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
-            <NumField label="X" value={Math.round(el.x)} onCommit={(v) => store.updateElements(ids, { x: Math.round(v) })} />
-            <NumField label="Y" value={Math.round(el.y)} onCommit={(v) => store.updateElements(ids, { y: Math.round(v) })} />
-            <NumField label="Rotate" value={Math.round(el.rotation)} suffix="°" onCommit={(v) => store.updateElements(ids, { rotation: ((v % 360) + 360) % 360 })} />
+            <NumField label="X" value={Math.round(el.x)} onCommit={(v) => act().updateElements(ids, { x: Math.round(v) })} />
+            <NumField label="Y" value={Math.round(el.y)} onCommit={(v) => act().updateElements(ids, { y: Math.round(v) })} />
+            <NumField label="Rotate" value={Math.round(el.rotation)} suffix="°" onCommit={(v) => act().updateElements(ids, { rotation: ((v % 360) + 360) % 360 })} />
           </div>
         </div>
       )}
@@ -1139,7 +1197,8 @@ function FilterThumb({ image, preset, intensity }: { image: HTMLImageElement | n
   return <canvas ref={ref} className="block w-full aspect-[7/5] bg-white/[0.06]" />
 }
 
-function SliderRowMini({ label, value, min, max, onChange, onCommit }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; onCommit: () => void }) {
+function SliderRowMini({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; /** @deprecated history is recorded before the change */ onCommit?: () => void }) {
+  const gesture = useEditGesture()
   return (
     <div className="flex items-center gap-2 px-2 shrink-0 w-[150px]">
       <span className="text-[11px] text-white/60 w-8">{label}</span>
@@ -1150,8 +1209,10 @@ function SliderRowMini({ label, value, min, max, onChange, onCommit }: { label: 
         min={min}
         max={max}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={onCommit}
+        onChange={(e) => { gesture.begin(); onChange(Number(e.target.value)) }}
+        onPointerUp={gesture.end}
+        onKeyUp={gesture.end}
+        onBlur={gesture.end}
         aria-label={label}
       />
     </div>

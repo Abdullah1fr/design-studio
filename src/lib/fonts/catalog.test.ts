@@ -5,8 +5,8 @@ import { describe, it, expect } from 'vitest'
 import { FONTS, PRELOADED_FONTS } from './catalog'
 
 describe('font catalog (v0.17 Wave 2)', () => {
-  it('ships 250+ families', () => {
-    expect(FONTS.length).toBeGreaterThanOrEqual(250)
+  it('ships 480+ families', () => {
+    expect(FONTS.length).toBeGreaterThanOrEqual(480)
   })
 
   it('has unique families (one category per family)', () => {
@@ -45,6 +45,14 @@ describe('font catalog (v0.17 Wave 2)', () => {
       'Bebas Neue', 'Anton', 'Pacifico', 'Caveat', 'DM Mono', 'JetBrains Mono',
     ]) {
       expect(PRELOADED_FONTS.has(must), `${must} missing from preload set`).toBe(true)
+    }
+  })
+
+  it('ships a real Arabic collection, all flagged script: arabic (Arabic is the primary use case)', () => {
+    const arabic = FONTS.filter((f) => f.script === 'arabic')
+    expect(arabic.length).toBeGreaterThanOrEqual(40)
+    for (const must of ['Cairo', 'Tajawal', 'Almarai', 'Amiri', 'Lalezar', 'Reem Kufi', 'El Messiri', 'Rakkas', 'Changa', 'Noto Kufi Arabic']) {
+      expect(arabic.some((f) => f.family === must), `${must} missing from the Arabic set`).toBe(true)
     }
   })
 

@@ -9,47 +9,61 @@ import { Ellipse, Group, Image as KonvaImage, Line, Path, Rect, Text, TextPath }
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { EmbedElement, FrameElement, TableElement, TextElement } from '@/lib/types'
 import { withAlpha } from '@/lib/types'
+import { elementGradientProps } from '@/lib/editor-utils'
+import { gradientAllowed, multiLayerEffect, textEffectProps } from '@/lib/text-effects'
 import { arcForCurve, embedLayout, hexPoints, hostOf, tableGeometry, youtubeThumbUrl } from '@/lib/v06-geometry'
 import { useLoadedImage } from './use-loaded-image'
 
 // ── curved text ──────────────────────────────────────────────
 
-/** Curved text — rendered as a single Konva TextPath (no wrapping, canva-style). */
+/** Curved text — a Konva TextPath on an arc (single line). Plain curved text stays ONE
+ *  TextPath node; with an effect / gradient / background it becomes a Group that draws
+ *  the effect layers behind the real text, exactly like flat text. */
 export function CurvedTextNode({ t, common }: { t: TextElement; common: Record<string, unknown> }) {
   const arc = arcForCurve(t.curve ?? 0, t.width)
   const rendered = t.uppercase ? t.text.toUpperCase() : t.text
+  const fontStyle = `${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`
+  const decoration = [t.underline ? 'underline' : '', t.strike ? 'line-through' : ''].filter(Boolean).join(' ')
   if (!arc) {
     return (
-      <Text
-        {...common}
-        text={rendered}
-        fontSize={t.fontSize}
-        fontFamily={t.fontFamily}
-        fontStyle={`${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`}
-        textDecoration={[t.underline ? 'underline' : '', t.strike ? 'line-through' : ''].filter(Boolean).join(' ')}
-        fill={t.fill}
-        align={t.align === 'justify' ? 'left' : t.align}
-        width={t.width}
-        lineHeight={t.lineHeight}
-        letterSpacing={t.letterSpacing}
-        wrap="word"
-        perfectDrawEnabled={false}
-      />
+      <Text {...common} text={rendered} fontSize={t.fontSize} fontFamily={t.fontFamily} fontStyle={fontStyle}
+        textDecoration={decoration} fill={t.fill} align={t.align === 'justify' ? 'left' : t.align} width={t.width}
+        lineHeight={t.lineHeight} letterSpacing={t.letterSpacing} wrap="word" perfectDrawEnabled={false} />
     )
   }
+  const layers = multiLayerEffect(t, t.fontSize)
+  const hasBlock = t.effect === 'background'
+  const isSplice = t.effect === 'splice'
+  const effect: Record<string, unknown> =
+    t.effect && t.effect !== 'none' && !hasBlock && !isSplice && !layers ? textEffectProps(t) : {}
+  const boxTop = (t.curve ?? 0) > 0 ? -t.fontSize : 0
+  const boxH = arc.height + t.fontSize * Math.max(1, t.lineHeight)
+  const grad = t.fillGradient && gradientAllowed(t.effect) ? elementGradientProps(t.fillGradient, t.width, boxH, 'corner') : {}
+  const hasGrad = Object.keys(grad).length > 0
+  const pathProps = {
+    data: arc.data, text: rendered, fontSize: t.fontSize, fontFamily: t.fontFamily, fontStyle,
+    textDecoration: decoration, letterSpacing: t.letterSpacing, perfectDrawEnabled: false,
+  }
+  if (!layers && !hasBlock && !isSplice && !Object.keys(effect).length && !hasGrad) {
+    return <TextPath {...common} {...pathProps} fill={t.fill} />
+  }
+  const mainFill = hasGrad ? undefined : ((effect as { fill?: string }).fill ?? t.fill)
   return (
-    <TextPath
-      {...common}
-      data={arc.data}
-      text={rendered}
-      fontSize={t.fontSize}
-      fontFamily={t.fontFamily}
-      fontStyle={`${t.italic ? 'italic ' : ''}${t.bold ? 'bold' : 'normal'}`}
-      textDecoration={[t.underline ? 'underline' : '', t.strike ? 'line-through' : ''].filter(Boolean).join(' ')}
-      fill={t.fill}
-      letterSpacing={t.letterSpacing}
-      perfectDrawEnabled={false}
-    />
+    <Group {...common}>
+      <Rect y={boxTop} width={t.width} height={boxH} fill="transparent" perfectDrawEnabled={false} />
+      {hasBlock && (
+        <Rect y={boxTop} width={t.width} height={boxH} fill={t.effectBackground ?? '#EFEFEF'} cornerRadius={Math.min(8, t.fontSize * 0.2)} listening={false} />
+      )}
+      {layers?.map((l, i) => (
+        <TextPath key={i} {...pathProps} x={l.dx} y={l.dy} fill={l.fill} stroke={l.stroke} strokeWidth={l.strokeWidth} lineJoin="round"
+          shadowColor={l.shadow?.color} shadowBlur={l.shadow?.blur} shadowOffsetX={l.shadow?.dx} shadowOffsetY={l.shadow?.dy} listening={false} />
+      ))}
+      {isSplice &&
+        [-1, 1].map((dir) => (
+          <TextPath key={dir} {...pathProps} y={dir * Math.max(3, t.fontSize * 0.09)} fill={withAlpha(t.fill, 0.35)} listening={false} />
+        ))}
+      <TextPath {...pathProps} {...effect} {...grad} fill={mainFill} />
+    </Group>
   )
 }
 

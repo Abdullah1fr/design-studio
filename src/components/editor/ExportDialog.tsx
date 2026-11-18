@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Download, Loader2, FileImage, FileType2, FileCode2, Film, ImagePlay, Presentation } from 'lucide-react'
+import { Download, Loader2, FileImage, FileType2, FileCode2, Film, ImagePlay, Presentation, Globe } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { captureStage, canvasBridge } from './canvas/canvas-bridge'
 import { exportDesignToSVGs, downloadSVG } from '@/lib/svg-export'
@@ -58,6 +58,7 @@ const FORMATS = [
   { id: 'pdf', label: 'PDF', hint: 'Vector text · all pages', icon: FileType2 },
   { id: 'pptx', label: 'PPTX', hint: 'PowerPoint · editable slides', icon: Presentation },
   { id: 'svg', label: 'SVG', hint: 'Vector · editable', icon: FileCode2 },
+  { id: 'html', label: 'Web page', hint: 'Interactive · sounds work', icon: Globe },
   { id: 'mp4', label: 'Video', hint: 'MP4 / WebM · animated', icon: Film },
   { id: 'gif', label: 'GIF', hint: 'Animated · loops', icon: ImagePlay },
 ] as const
@@ -259,6 +260,38 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         onOpenChange(false)
         return
       }
+      if (format === 'html') {
+        // Interactions: ONE self-contained web page — the exact vector render
+        // of every page + working click actions (sounds are embedded when
+        // they fit). Same prep as the SVG export (plugins primed, media
+        // images inlined, live pages never mutated).
+        const pagesToExport = allPages ? pages : [pages[currentPage]]
+        await primePluginRenders(collectPluginElements(pagesToExport), 'export')
+        const { inlineMediaImages } = await import('@/lib/svg-export')
+        const inlined = await inlineMediaImages(pagesToExport)
+        const { exportInteractiveHtml, downloadHtml } = await import('@/lib/html-export')
+        const result = await exportInteractiveHtml({
+          pages: inlined,
+          designWidth: canvasBridge.pageWidth || 1080,
+          designHeight: canvasBridge.pageHeight || 1080,
+          title: name,
+        })
+        downloadHtml(result.html, `${base}.html`)
+        const clickable = result.actions
+          ? `${result.actions} clickable element${result.actions === 1 ? '' : 's'}`
+          : 'no clickable elements yet (use Action in the toolbar)'
+        const sounds = result.soundsLinked
+          ? ` · ${result.soundsLinked} sound${result.soundsLinked === 1 ? '' : 's'} too big to embed (they load from the server)`
+          : result.soundsInlined
+            ? ` · ${result.soundsInlined} sound${result.soundsInlined === 1 ? '' : 's'} embedded`
+            : ''
+        toast({
+          title: `Web page downloaded (${result.pages} page${result.pages > 1 ? 's' : ''})`,
+          description: `${clickable}${sounds}. Open it in any browser. Text keeps font-family references — viewers fall back to installed fonts.`,
+        })
+        onOpenChange(false)
+        return
+      }
       if (format === 'pdf') {
         // v0.15 (R4): vector-text PDF — real selectable, searchable text
         // with embedded subset fonts. Pages render from DATA (no stage
@@ -337,7 +370,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     onClick={() => setFormat(f.id)}
                     className={cn(
                       'rounded-xl border-2 p-3 text-left transition-all',
-                      format === f.id ? 'border-[#00C4CC] bg-[#F0FBFC]' : 'border-black/10 hover:border-black/25'
+                      format === f.id ? 'border-[#00C4CC] bg-[#00C4CC]/10' : 'border-white/15 hover:border-white/30'
                     )}
                   >
                     <div className="font-bold text-sm flex items-center gap-1.5">
@@ -355,6 +388,11 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             {format === 'svg' ? (
               <p className="text-[11px] text-muted-foreground py-3">
                 Vector export — resolution-independent, opens in browsers & vector editors.
+              </p>
+            ) : format === 'html' ? (
+              <p className="text-[11px] text-muted-foreground py-3">
+                One web-page file you can send or host anywhere. Elements with an Action (play a sound, open a
+                link) work when someone clicks them. Sharp at any screen size.
               </p>
             ) : format === 'pdf' ? (
               <p className="text-[11px] text-muted-foreground py-3">
@@ -384,7 +422,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         onClick={() => setGifSize(sz.id)}
                         className={cn(
                           'rounded-xl border-2 p-2.5 text-center transition-all',
-                          gifSize === sz.id ? 'border-[#00C4CC] bg-[#F0FBFC]' : 'border-black/10 hover:border-black/25',
+                          gifSize === sz.id ? 'border-[#00C4CC] bg-[#00C4CC]/10' : 'border-white/15 hover:border-white/30',
                         )}
                       >
                         <div className="font-bold text-sm">{sz.label}</div>
@@ -402,7 +440,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         onClick={() => setGifFps(f.id)}
                         className={cn(
                           'rounded-xl border-2 p-2.5 text-center transition-all',
-                          gifFps === f.id ? 'border-[#00C4CC] bg-[#F0FBFC]' : 'border-black/10 hover:border-black/25',
+                          gifFps === f.id ? 'border-[#00C4CC] bg-[#00C4CC]/10' : 'border-white/15 hover:border-white/30',
                         )}
                       >
                         <div className="font-bold text-sm">{f.label}</div>
@@ -411,7 +449,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     ))}
                   </div>
                 </div>
-                <label className="flex items-center justify-between rounded-xl border border-black/10 px-4 py-3 cursor-pointer">
+                <label className="flex items-center justify-between rounded-xl border border-white/15 px-4 py-3 cursor-pointer">
                   <span>
                     Dithering
                     <span className="block font-normal">Smoother gradients, slightly larger file</span>
@@ -442,7 +480,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         max={pages.length}
                         value={gifFrom}
                         onChange={(e) => setGifFrom(Math.max(1, Math.round(Number(e.target.value) || 1)))}
-                        className="w-16 rounded-lg border border-black/15 px-2 py-1 text-sm"
+                        className="w-16 rounded-lg border border-white/15 bg-white/5 text-white px-2 py-1 text-sm"
                         aria-label="First page"
                       />
                       <span>to</span>
@@ -452,7 +490,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         max={pages.length}
                         value={gifTo}
                         onChange={(e) => setGifTo(Math.max(1, Math.round(Number(e.target.value) || 1)))}
-                        className="w-16 rounded-lg border border-black/15 px-2 py-1 text-sm"
+                        className="w-16 rounded-lg border border-white/15 bg-white/5 text-white px-2 py-1 text-sm"
                         aria-label="Last page"
                       />
                       <span className="text-muted-foreground">of {pages.length}</span>
@@ -498,7 +536,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   onClick={() => setScale(s.id)}
                   className={cn(
                     'rounded-xl border-2 p-3 text-center transition-all',
-                    scale === s.id ? 'border-[#00C4CC] bg-[#F0FBFC]' : 'border-black/10 hover:border-black/25'
+                    scale === s.id ? 'border-[#00C4CC] bg-[#00C4CC]/10' : 'border-white/15 hover:border-white/30'
                   )}
                 >
                   <div className="font-bold text-sm">{s.label}</div>
@@ -514,10 +552,10 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </div>
 
           {pages.length > 1 && format !== 'mp4' && format !== 'gif' && (
-            <label className="flex items-center justify-between rounded-xl border border-black/10 px-4 py-3 cursor-pointer">
+            <label className="flex items-center justify-between rounded-xl border border-white/15 px-4 py-3 cursor-pointer">
               <span className="text-sm font-medium">
-                {format === 'pdf' || format === 'pptx' ? 'Include all pages' : 'Download all pages'}
-                <span className="block text-[11px] text-muted-foreground font-normal">{format === 'pdf' || format === 'pptx' ? `${pages.length} pages in one ${format.toUpperCase()} file` : `${pages.length} files, one per page`}</span>
+                {format === 'pdf' || format === 'pptx' || format === 'html' ? 'Include all pages' : 'Download all pages'}
+                <span className="block text-[11px] text-muted-foreground font-normal">{format === 'pdf' || format === 'pptx' || format === 'html' ? `${pages.length} pages in one ${format.toUpperCase()} file` : `${pages.length} files, one per page`}</span>
               </span>
               <input type="checkbox" checked={allPages} onChange={(e) => setAllPages(e.target.checked)} className="accent-[#00C4CC] h-4 w-4" />
             </label>

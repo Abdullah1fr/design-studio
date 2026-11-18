@@ -9,7 +9,7 @@ import {
   type OpEnvelope,
 } from '@/lib/collab/protocol'
 import { formatHlc } from '@/lib/collab/hlc'
-import { canEditDesign, NOT_YOUR_DESIGN } from '@/lib/auth/design-guard'
+import { guardDesign, NOT_YOUR_DESIGN } from '@/lib/auth/design-guard'
 import { getSessionUser } from '@/lib/auth/session'
 import { isSameOrigin, CSRF_REJECTED } from '@/lib/auth/csrf'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
@@ -82,17 +82,9 @@ async function __canvix_post(req: NextRequest, { params }: { params: Promise<{ d
     // design-guard now, resolved with a lean column set — this route is hot
     // (a flush every 400 ms per client), so the full design row is
     // deliberately not fetched.
-    const [design, user] = await Promise.all([
-      db.design.findUnique({
-        where: { id: designId },
-        select: { id: true, deletedAt: true, ownerId: true },
-      }),
-      getSessionUser(req),
-    ])
-    if (!design || design.deletedAt) {
-      return NextResponse.json({ error: 'Design not found.' }, { status: 404 })
-    }
-    if (!canEditDesign(design, user)) {
+    const guard = await guardDesign(req, designId)
+    if (!guard.ok) return guard.response
+    if (!guard.canEdit) {
       return NextResponse.json(NOT_YOUR_DESIGN, { status: 403 })
     }
 

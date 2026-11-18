@@ -359,6 +359,18 @@ export default function CanvasStage() {
     setLinkOpen(false)
   }, [])
 
+  // v0.22: open the inline editor on request (a freshly added text, Enter on a
+  // selected text). `selectAllRef` makes the textarea select its placeholder.
+  const selectAllRef = useRef(false)
+  const editRequest = useEditorStore((s) => s.editRequest)
+  useEffect(() => {
+    if (!editRequest) return
+    const { id, selectAll } = editRequest
+    useEditorStore.getState().clearEditRequest()
+    selectAllRef.current = selectAll
+    startEditText(id)
+  }, [editRequest, startEditText])
+
   const commitEditText = useCallback(async () => {
     const cellRef = editingCell
     const id = editingTextId
@@ -689,7 +701,11 @@ export default function CanvasStage() {
     if (e.evt.ctrlKey || e.evt.metaKey) {
       const pointer = stage.getPointerPosition()
       if (!pointer) return
-      const factor = e.evt.deltaY > 0 ? 0.95 : 1.05
+      // proportional to the wheel delta: a mouse notch (~100) steps ~12 %, a
+      // trackpad pinch (tiny deltas, many events) zooms smoothly instead of
+      // jumping 5 % per event
+      const dy = Math.max(-50, Math.min(50, e.evt.deltaY))
+      const factor = Math.exp(-dy * 0.0025)
       const nextZoom = clamp(zoom * factor, 0.05, 8)
       const pagePt = { x: (pointer.x - pan.x) / zoom, y: (pointer.y - pan.y) / zoom }
       const nextPan = { x: pointer.x - pagePt.x * nextZoom, y: pointer.y - pagePt.y * nextZoom }
@@ -1159,7 +1175,12 @@ export default function CanvasStage() {
             }}
             onFocus={(e) => {
               const len = e.target.value.length
-              e.target.setSelectionRange(len, len)
+              if (selectAllRef.current) {
+                selectAllRef.current = false
+                e.target.setSelectionRange(0, len)
+              } else {
+                e.target.setSelectionRange(len, len)
+              }
             }}
             aria-label="Edit text"
           />
