@@ -52,7 +52,7 @@ export interface PluginDesignSnapshot {
 }
 
 /** Fields that are host-internal — never exposed to plugins. */
-const INTERNAL_FIELDS = new Set(['_m', 'magicLayer', 'shadow', 'animation', 'beatPulse'])
+const INTERNAL_FIELDS = new Set(['_m', 'magicLayer', 'shadow', 'animation', 'beatPulse', 'action'])
 
 /** Fields whose values are commonly megabyte dataURLs. */
 const HEAVY_FIELDS = new Set(['src', 'poster', 'audio', 'thumb'])
