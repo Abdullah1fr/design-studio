@@ -28,7 +28,6 @@ function PanelSkeleton() {
   )
 }
 
-const opts = { loading: PanelSkeleton }
 type Loader = () => Promise<ComponentType>
 
 const loaders: Partial<Record<Exclude<PanelId, null>, Loader>> = {
@@ -47,19 +46,20 @@ const loaders: Partial<Record<Exclude<PanelId, null>, Loader>> = {
   layers: () => import('./LayersPanel').then((m) => m.LayersPanel),
 }
 
-export const TemplatesPanel = dynamic(loaders.templates!, opts)
-export const ElementsPanel = dynamic(loaders.elements!, opts)
-export const TextPanel = dynamic(loaders.text!, opts)
-export const UploadsPanel = dynamic(loaders.uploads!, opts)
-export const PhotosPanel = dynamic(loaders.photos!, opts)
-export const VideosPanel = dynamic(loaders.videos!, opts)
-export const AudioPanel = dynamic(loaders.audio!, opts)
-export const BrandPanel = dynamic(loaders.brand!, opts)
-export const ToolsPanel = dynamic(loaders.tools!, opts)
-export const ProjectsPanel = dynamic(loaders.projects!, opts)
-export const AppsPanel = dynamic(loaders.apps!, opts)
-export const BackgroundPanel = dynamic(loaders.background!, opts)
-export const LayersPanel = dynamic(loaders.layers!, opts)
+// NOTE: next/dynamic needs its options as an object LITERAL written inline (a shared `opts` variable breaks the Turbopack build).
+export const TemplatesPanel = dynamic(() => import('./TemplatesPanel').then((m) => m.TemplatesPanel), { loading: PanelSkeleton })
+export const ElementsPanel = dynamic(() => import('./ElementsPanel').then((m) => m.ElementsPanel), { loading: PanelSkeleton })
+export const TextPanel = dynamic(() => import('./TextPanel').then((m) => m.TextPanel), { loading: PanelSkeleton })
+export const UploadsPanel = dynamic(() => import('./UploadsPanel').then((m) => m.UploadsPanel), { loading: PanelSkeleton })
+export const PhotosPanel = dynamic(() => import('./PhotosPanel').then((m) => m.PhotosPanel), { loading: PanelSkeleton })
+export const VideosPanel = dynamic(() => import('./VideosPanel').then((m) => m.VideosPanel), { loading: PanelSkeleton })
+export const AudioPanel = dynamic(() => import('./AudioPanel').then((m) => m.AudioPanel), { loading: PanelSkeleton })
+export const BrandPanel = dynamic(() => import('./BrandPanel').then((m) => m.BrandPanel), { loading: PanelSkeleton })
+export const ToolsPanel = dynamic(() => import('./ToolsPanel').then((m) => m.ToolsPanel), { loading: PanelSkeleton })
+export const ProjectsPanel = dynamic(() => import('./ProjectsPanel').then((m) => m.ProjectsPanel), { loading: PanelSkeleton })
+export const AppsPanel = dynamic(() => import('./AppsPanel').then((m) => m.AppsPanel), { loading: PanelSkeleton })
+export const BackgroundPanel = dynamic(() => import('./BackgroundPanel').then((m) => m.BackgroundPanel), { loading: PanelSkeleton })
+export const LayersPanel = dynamic(() => import('./LayersPanel').then((m) => m.LayersPanel), { loading: PanelSkeleton })
 
 /** start downloading a panel's chunk (idempotent — the bundler caches the promise) */
 export function preloadPanel(id: PanelId): void {
