@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Logo } from '@/components/logo'
 import { cn } from '@/lib/utils'
 import { setDisplayName } from '@/lib/collab/identity'
+import { GoogleButton, GOOGLE_CLIENT_ID } from './GoogleButton'
 
 export interface AuthDialogProps {
   open: boolean
@@ -52,6 +53,9 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Google is the main way in when it is configured; the username form stays for older accounts.
+  const hasGoogle = !!GOOGLE_CLIENT_ID
+  const [showUsername, setShowUsername] = useState(!hasGoogle)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -89,7 +93,7 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
             <div className="flex items-center gap-2.5">
               <Logo size={24} />
               <DialogTitle className="text-lg font-semibold">
-                {mode === 'login' ? 'Welcome back' : 'Create your free account'}
+                {hasGoogle ? 'Sign in to Design Studio' : mode === 'login' ? 'Welcome back' : 'Create your free account'}
               </DialogTitle>
             </div>
             <DialogDescription className="text-white/50 text-[13px] leading-relaxed text-left">
@@ -99,7 +103,40 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={submit} className="mt-5 space-y-3.5">
+          {hasGoogle && (
+            <div className="mt-5">
+              <GoogleButton
+                onAuthed={(name) => {
+                  setDisplayName(name)
+                  onAuthed(name)
+                  onOpenChange(false)
+                }}
+                onError={setError}
+              />
+              {error && !showUsername && (
+                <p className="mt-3 text-[12.5px] text-[#FF6B81] bg-[#FF6B81]/10 border border-[#FF6B81]/20 rounded-lg px-3 py-2" role="alert">
+                  {error}
+                </p>
+              )}
+              {!showUsername && (
+                <button
+                  type="button"
+                  onClick={() => setShowUsername(true)}
+                  className="mt-4 w-full text-center text-[12.5px] text-white/45 hover:text-white/70 underline-offset-2 hover:underline"
+                >
+                  Use a username and password instead
+                </button>
+              )}
+            </div>
+          )}
+
+          {showUsername && hasGoogle && (
+            <div className="mt-5 flex items-center gap-3 text-[11px] uppercase tracking-wide text-white/30">
+              <span className="h-px flex-1 bg-white/10" /> or <span className="h-px flex-1 bg-white/10" />
+            </div>
+          )}
+
+          <form onSubmit={submit} className={cn('mt-5 space-y-3.5', !showUsername && 'hidden')}>
             <div className="space-y-1.5">
               <label htmlFor="cv-auth-username" className="text-[12px] font-medium text-white/70">
                 Username
@@ -151,7 +188,7 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-[12.5px] text-white/45">
+          <p className={cn('mt-4 text-center text-[12.5px] text-white/45', !showUsername && 'hidden')}>
             {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
             <button
               type="button"
