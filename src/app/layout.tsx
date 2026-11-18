@@ -6,6 +6,12 @@ import { Toaster } from "@/components/ui/toaster";
 import { TranslateSafe } from "@/components/TranslateSafe";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : "https://design-studio-pink.vercel.app"),
+  ),
   title: "Design Studio — استوديو التصميم",
   description:
     "Design Studio is your creative workspace for social posts, presentations, posters, logos and more.",
@@ -19,14 +25,23 @@ export const metadata: Metadata = {
     "drag and drop editor",
   ],
   authors: [{ name: "Ashiq Hussain Mir" }],
-  icons: { icon: "/design-studio.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/ds-icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180" }],
+  },
   openGraph: {
     title: "Design Studio — استوديو التصميم",
     description:
       "Free & open-source graphic design tool. A community-built Canva alternative.",
     siteName: "Design Studio",
     type: "website",
+    images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Design Studio" }],
   },
+  twitter: { card: "summary_large_image", images: ["/brand/og-image.png"] },
 };
 
 export const viewport: Viewport = {

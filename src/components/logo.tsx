@@ -1,35 +1,30 @@
 import { cn } from '@/lib/utils'
 
-/** Design Studio gradient logo mark — stacked design layers */
+/**
+ * Design Studio logo mark (the "D" with a pen nib) — transparent background.
+ * Two variants: on the dark theme the navy parts turn light so the mark
+ * stays visible; on the light theme the original navy is kept.
+ */
 export function LogoMark({ className, size = 36 }: { className?: string; size?: number }) {
+  const res = size > 96 ? 512 : 192
+  const common = {
+    width: size,
+    height: size,
+    alt: '',
+    'aria-hidden': true as const,
+    draggable: false,
+  }
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="design-studio-grad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#00C4CC" />
-          <stop offset="0.55" stopColor="#7D2AE8" />
-          <stop offset="1" stopColor="#FF5C8A" />
-        </linearGradient>
-      </defs>
-      <rect width="48" height="48" rx="12" fill="url(#design-studio-grad)" />
-      {/* stacked design layers */}
-      <rect x="12" y="10" width="24" height="8" rx="3" fill="#FFFFFF" fillOpacity="0.45" />
-      <rect x="12" y="21" width="24" height="8" rx="3" fill="#FFFFFF" fillOpacity="0.7" />
-      <rect x="12" y="32" width="16" height="6" rx="3" fill="#FFFFFF" />
-      <circle cx="36.5" cy="35" r="2.5" fill="#FFFFFF" fillOpacity="0.9" />
-    </svg>
+    <span className={cn('inline-flex shrink-0 select-none', className)} style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
+      <img src={`/brand/ds-mark-light-${res}.png`} {...common} className="block dark:hidden" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/brand/ds-mark-dark-${res}.png`} {...common} className="hidden dark:block" />
+    </span>
   )
 }
 
-/** Full wordmark lockup */
+/** Mark + gradient wordmark (navbar, dialogs, footers) */
 export function Logo({ className, size = 32 }: { className?: string; size?: number }) {
   return (
     <span className={cn('inline-flex items-center gap-2 select-none', className)}>
@@ -46,6 +41,36 @@ export function Logo({ className, size = 32 }: { className?: string; size?: numb
       >
         Design Studio
       </span>
+    </span>
+  )
+}
+
+/**
+ * Full stacked logo (mark + DESIGN STUDIO). Picks the variant that fits the
+ * active theme: white lettering on the dark theme, navy lettering on light.
+ */
+export function LogoFull({ className, width = 220 }: { className?: string; width?: number }) {
+  const h = Math.round((width * 997) / 952)
+  return (
+    <span className={cn('inline-block select-none', className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/ds-logo-full-dark.png"
+        width={width}
+        height={h}
+        alt="Design Studio"
+        draggable={false}
+        className="hidden dark:block"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/ds-logo-full-light.png"
+        width={width}
+        height={h}
+        alt="Design Studio"
+        draggable={false}
+        className="block dark:hidden"
+      />
     </span>
   )
 }
