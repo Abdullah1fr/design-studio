@@ -41,10 +41,12 @@ export interface CrashDiagnostics {
   userAgent: string
   error: string
   stackHead: string
+  /** React component stack at the crash — names the component that threw / looped */
+  componentStack: string
 }
 
 /** Read editor state at crash time — never during render, never throwing. */
-function collectDiagnostics(surface: string, error: unknown): CrashDiagnostics {
+function collectDiagnostics(surface: string, error: unknown, componentStack = ''): CrashDiagnostics {
   const err = error instanceof Error ? error : new Error(String(error))
   // getState() is side-effect free; wrapped so a store-level failure can
   // never break the boundary itself.
@@ -94,6 +96,7 @@ function collectDiagnostics(surface: string, error: unknown): CrashDiagnostics {
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
     error: `${err.name}: ${err.message}`,
     stackHead: (err.stack ?? '').split('\n').slice(0, 6).join('\n'),
+    componentStack: componentStack.split('\n').slice(0, 14).join('\n'),
   }
 }
 
@@ -101,6 +104,10 @@ interface ErrorBoundaryProps {
   /** which surface is guarded — shown in the recovery UI */
   label: string
   children: ReactNode
+  /** compact in-place fallback (a panel / toolbar) instead of a full-screen card */
+  inline?: boolean
+  /** when this value changes, a crashed boundary tries again */
+  resetKey?: unknown
 }
 
 interface ErrorBoundaryState {
@@ -118,12 +125,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // visible in dev/console + captured for the copy button
-    const diagnostics = collectDiagnostics(this.props.label, error)
+    const diagnostics = collectDiagnostics(this.props.label, error, info.componentStack ?? '')
     this.setState({ diagnostics })
     console.error(`[canvix] ${this.props.label} crashed`, error, info.componentStack)
     // one-shot: if this was the dev crash probe, rearm it so a
     // recovered boundary remounts clean instead of re-throwing
     clearDevCrashProbe()
+  }
+
+  componentDidUpdate(prev: ErrorBoundaryProps) {
+    if (this.state.error && prev.resetKey !== this.props.resetKey) {
+      this.setState({ error: null, diagnostics: null, copied: false })
+    }
+  }
+
+  private retry = () => {
+    this.setState({ error: null, diagnostics: null, copied: false })
   }
 
   private reload = () => {
@@ -150,6 +167,23 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   render() {
+    if (this.state.error && this.props.inline) {
+      return (
+        <div role="alert" className="flex h-full min-h-[160px] flex-col items-center justify-center gap-3 p-6 text-center text-white">
+          <span aria-hidden className="text-2xl">⚠️</span>
+          <p className="text-sm font-semibold">This {this.props.label} hit a problem</p>
+          <p className="max-w-xs break-words font-mono text-[11px] text-red-300/90">{this.state.error.message || 'Unknown error'}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button onClick={this.retry} className="rounded-lg bg-[#7630D7] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8B5CF6]">
+              Try again
+            </button>
+            <button onClick={this.copyDiagnostics} className="rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20">
+              {this.state.copied ? 'Copied ✓' : 'Copy details'}
+            </button>
+          </div>
+        </div>
+      )
+    }
     if (this.state.error) {
       return (
         <div

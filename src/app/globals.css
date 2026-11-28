@@ -524,7 +524,13 @@ input[type="number"] {
   position: absolute;
   background: transparent;
   border: none;
-  outline: 2px solid var(--cv-violet);
+  /* one clean frame while typing: thin line, a little air, soft halo — the
+     selection handles are hidden during editing so nothing doubles up */
+  outline: 1.5px solid var(--cv-violet);
+  outline-offset: 4px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 5px rgba(118, 48, 215, 0.14);
+  caret-color: var(--cv-violet);
   resize: none;
   overflow: hidden;
   white-space: pre-wrap;

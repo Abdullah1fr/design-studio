@@ -6,6 +6,7 @@ import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import { useEditorStore, currentPageData } from '@/store/editor-store'
 import { gradientProps, computeSnap, clamp, pageSize, type GuideLine } from '@/lib/editor-utils'
+import { getSettings } from '@/lib/settings'
 import { canvasBridge } from './canvas-bridge'
 import { ElementNode } from './element-node'
 import { Rulers } from './rulers'
@@ -145,7 +146,8 @@ export default function CanvasStage() {
     if (!el) return
     const ro = new ResizeObserver((entries) => {
       const r = entries[0].contentRect
-      setContainerSize({ w: r.width, h: r.height })
+      // same size → same state object: never re-render (or re-fit) for a no-op resize
+      setContainerSize((p) => (p.w === r.width && p.h === r.height ? p : { w: r.width, h: r.height }))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -246,6 +248,13 @@ export default function CanvasStage() {
   const refreshTransformer = useCallback(() => {
     const tr = trRef.current
     if (!tr) return
+    // while a text box / table cell is being typed into, the live editor overlay IS the
+    // selection — the Konva handles drawn around it only double up as odd corners
+    if (editingTextId || editingCell) {
+      tr.nodes([])
+      tr.getLayer()?.batchDraw()
+      return
+    }
     const nodes = selectedIds.map((id) => nodesRef.current.get(id)).filter((n): n is Konva.Node => !!n)
     const unlocked = nodes.filter((n) => {
       const el = page.elements.find((e) => e.id === n.id())
@@ -253,7 +262,7 @@ export default function CanvasStage() {
     })
     tr.nodes(unlocked)
     tr.getLayer()?.batchDraw()
-  }, [selectedIds, page])
+  }, [selectedIds, page, editingTextId, editingCell])
 
   useEffect(() => {
     refreshTransformer()
@@ -305,6 +314,11 @@ export default function CanvasStage() {
             : { x: 0, y: g.position, width: 0, height: 0, rotation: 0 }
         )
       }
+    }
+    // Settings → Editor → Smart guides off: no element/edge snapping, no guide lines
+    if (!getSettings().editor.smartGuides) {
+      if (guidesRef.current.length) { guidesRef.current = []; setGuides([]) }
+      return
     }
     const { width: pageW, height: pageH } = pageSize(p, state.width, state.height)
     const { dx, dy, guides: g } = computeSnap(rect, others, { width: pageW, height: pageH })
@@ -845,12 +859,17 @@ export default function CanvasStage() {
       }
     : null
 
+  /** touch screen: bigger handles */
+  const isCoarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+
   /** canva-style circle anchors on the transformer */
   const anchorStyleFunc = useCallback((anchor: Konva.Shape) => {
     const a = anchor as Konva.Rect
     a.cornerRadius(a.width() / 2)
     a.strokeWidth(0)
-  }, [])
+    // a finger needs a bigger target than the 10px dot that is drawn
+    a.hitStrokeWidth(isCoarse ? 28 : 10)
+  }, [isCoarse])
 
   return (
     <div
@@ -907,8 +926,8 @@ export default function CanvasStage() {
                 borderDash={undefined}
                 anchorStroke={SELECTION_COLOR}
                 anchorFill="#FFFFFF"
-                anchorSize={10 / zoom}
-                anchorCornerRadius={5 / zoom}
+                anchorSize={(isCoarse ? 18 : 10) / zoom}
+                anchorCornerRadius={(isCoarse ? 9 : 5) / zoom}
                 anchorStyleFunc={anchorStyleFunc}
                 anchorStrokeWidth={0}
                 rotateAnchorOffset={26 / zoom}

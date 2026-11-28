@@ -18,8 +18,6 @@ export const metadata: Metadata = {
   keywords: [
     "design studio",
     "design tool",
-    "open source",
-    "canva alternative",
     "graphic design",
     "templates",
     "drag and drop editor",
@@ -36,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Design Studio — استوديو التصميم",
     description:
-      "Free & open-source graphic design tool. A community-built Canva alternative.",
+      "Free online design studio for social posts, presentations, posters and logos. No watermarks.",
     siteName: "Design Studio",
     type: "website",
     images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Design Studio" }],

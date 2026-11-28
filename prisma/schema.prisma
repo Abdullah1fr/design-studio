@@ -49,6 +49,7 @@ model User {
   designs      Design[]  @relation("DesignOwner")
   folders      Folder[]  @relation("FolderOwner")
   sessions     Session[]
+  mcpKeys      McpKey[]
 
   @@index([email])
 }
@@ -393,4 +394,30 @@ model BrandKitRecord {
 
   @@index([ownerId])
   @@index([anonKey])
+}
+
+// ── v0.24: per-user MCP keys ─────────────────────────────────
+// A key is `dsk_…`; only its sha256 is stored. Counters are shared across
+// serverless instances (fixed one-minute windows).
+model McpKey {
+  id         String    @id
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  prefix     String
+  hash       String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
+model McpKeyUsage {
+  keyId  String
+  kind   String
+  minute Int
+  count  Int    @default(0)
+
+  @@id([keyId, kind, minute])
 }

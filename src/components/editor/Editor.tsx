@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { X, Keyboard, Eye } from 'lucide-react'
+import { Keyboard, Eye } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
 import { useEditorStore, type PanelId } from '@/store/editor-store'
 import { readPastedElements, capturePastedImage, fileFromClipboard } from '@/lib/clipboard/system-clipboard'
@@ -21,11 +21,13 @@ import { isTypingTarget } from '@/lib/is-typing'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useCollab } from '@/hooks/use-collab'
 import { useComments, markAllCommentsRead } from '@/hooks/use-comments'
-import { Button } from '@/components/ui/button'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
 import type { ImageElement, PageData } from '@/lib/types'
 import { ensureDocumentFonts } from '@/lib/fonts/loader'
+import { getSettings, useSettings } from '@/lib/settings'
 
 const CanvasStage = dynamic(() => import('./canvas/CanvasStage'), { ssr: false })
 
@@ -103,6 +105,7 @@ export default function Editor() {
   const previewOpen = useEditorStore((s) => s.previewOpen)
   const presentOpen = useEditorStore((s) => s.presentOpen)
   const setAnimateOpen = useEditorStore((s) => s.setAnimateOpen)
+  const toggleComments = useEditorStore((s) => s.toggleComments)
 
   // v0.3.1: image crop dialog (opened from the toolbar or context menu)
   const cropTargetId = useEditorStore((s) => s.cropTargetId)
@@ -291,11 +294,12 @@ export default function Editor() {
   }, [save])
 
   // debounced autosave on changes
+  const { autosave, autosaveDelay } = useSettings().editor
   useEffect(() => {
-    if (!dirty || !designId) return
-    const t = setTimeout(() => void save(true), 1600)
+    if (!dirty || !designId || !autosave) return
+    const t = setTimeout(() => void save(true), autosaveDelay * 1000)
     return () => clearTimeout(t)
-  }, [dirty, designId, version, save])
+  }, [dirty, designId, version, save, autosave, autosaveDelay])
 
   // v0.10: offline mirror — persist the working document (debounced) on
   // every content mutation so a crash/reload/offline spell loses nothing
@@ -424,7 +428,8 @@ export default function Editor() {
       // nudge
       if (e.key.startsWith('Arrow') && state.selectedIds.length) {
         e.preventDefault()
-        const step = e.shiftKey ? 10 : 1
+        const nudge = getSettings().editor
+        const step = e.shiftKey ? nudge.nudgeBig : nudge.nudgeSmall
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
         state.nudgeElements(state.selectedIds, dx, dy)
@@ -574,44 +579,28 @@ export default function Editor() {
           <LeftRail vertical />
         </div>
 
-        {/* v0.5: comments panel — replaces the tool panel while open */}
-        {commentsOpen ? (
-          <aside
-            className={
-              isMobile
-                ? 'cv-sheet-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col'
-                : 'cv-panel-l w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
-            }
-          >
-            <CommentsPanel />
+        {/* desktop: side panels (the canvas next to them resizes — that is expected on a wide screen) */}
+        {!isMobile && (commentsOpen ? (
+          <aside className="cv-panel-l w-[340px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0">
+            <ErrorBoundary inline label="comments panel"><CommentsPanel /></ErrorBoundary>
           </aside>
-        ) : (
-          <>
-        {/* panel — desktop: sidebar; mobile: overlay sheet */}
-        {hasPanel && (
-          <aside
-            className={
-              isMobile
-                ? 'cv-sheet-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-14 z-40 bg-[#16181D] shadow-2xl flex flex-col rounded-t-2xl border-t border-white/10'
-                : 'cv-panel-l w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0'
-            }
-          >
-            {isMobile && (
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07] shrink-0">
-                <h2 className="font-bold text-sm text-white">{PANEL_TITLES[panel]}</h2>
-                <Button variant="ghost" size="icon" className="rounded-full text-white hover:bg-white/10 hover:text-white" onClick={() => setPanel(null)} aria-label="Close panel">
-                  <X size={16} />
-                </Button>
-              </div>
-            )}
-            <div key={panel} className="cv-panel-body flex-1 min-h-0">{renderPanel()}</div>
+        ) : hasPanel && (
+          <aside className="cv-panel-l w-[320px] bg-[#16181D] border-r border-white/[0.07] flex flex-col shrink-0">
+            <div key={panel} className="cv-panel-body flex-1 min-h-0">
+              <ErrorBoundary inline label="panel" resetKey={panel}>{renderPanel()}</ErrorBoundary>
+            </div>
           </aside>
-        )}
-          </>
-        )}
+        ))}
 
         {/* canvas workspace */}
-        <main className="flex-1 relative min-w-0 min-h-0" aria-label="Design canvas">
+        <main
+          className="flex-1 relative min-w-0 min-h-0"
+          aria-label="Design canvas"
+          onPointerDownCapture={() => {
+            // phone: the sheet floats over the design — touching the design dismisses it
+            if (isMobile && !commentsOpen && useEditorStore.getState().panel !== null) setPanel(null)
+          }}
+        >
           <CanvasStage />
           <EmptyCanvasHint />
           <PageBar />
@@ -629,7 +618,7 @@ export default function Editor() {
       </div>
 
       {/* mobile contextual action bar (canva mobile: bottom bar on selection) */}
-      {isMobile && selectedIds.length > 0 && (
+      {isMobile && selectedIds.length > 0 && !hasPanel && !commentsOpen && (
         <div className="cv-bar-up fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40">
           <ContextToolbar variant="mobile" />
         </div>
@@ -639,6 +628,24 @@ export default function Editor() {
       <div className="md:hidden border-t border-white/[0.07] bg-[#1D1F26] pb-[env(safe-area-inset-bottom)]">
         <LeftRail vertical={false} />
       </div>
+
+      {/* phone: tool panels + comments as a bottom sheet over the design (the page underneath never moves) */}
+      {isMobile && (
+        <BottomSheet
+          open={commentsOpen || hasPanel}
+          title={commentsOpen ? 'Comments' : panel ? PANEL_TITLES[panel] : ''}
+          onClose={() => (commentsOpen ? toggleComments() : setPanel(null))}
+          bottomOffset="calc(3.5rem + env(safe-area-inset-bottom))"
+          bottomOffsetPx={56}
+          backdrop="none"
+          scroll={false}
+          zIndex={45}
+        >
+          <ErrorBoundary inline label="panel" resetKey={commentsOpen ? 'comments' : panel}>
+            {commentsOpen ? <CommentsPanel /> : <div key={panel} className="cv-panel-body h-full">{renderPanel()}</div>}
+          </ErrorBoundary>
+        </BottomSheet>
+      )}
 
       {/* save indicator (mobile) */}
       {isMobile && saving && (

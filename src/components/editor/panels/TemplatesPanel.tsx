@@ -100,7 +100,7 @@ export function TemplatesPanel() {
     <div className="flex flex-col h-full bg-[#16181D] text-[#EDEEF2]">
       <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-sm">Templates</h3>
+          <h3 className="font-bold text-sm max-md:hidden">Templates</h3>
           {/* v0.7: the promise — every template, free forever */}
           <span className="flex items-center gap-1 text-[10px] font-bold text-[#00E5A0] bg-[#00E5A0]/10 border border-[#00E5A0]/25 rounded-full px-2 py-0.5">
             <BadgeCheck size={11} /> 100% free forever
@@ -167,7 +167,7 @@ export function TemplatesPanel() {
                         <span className="truncate">{u.name}</span>
                         <button
                           onClick={() => void deleteUserTemplate(u.id)}
-                          className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-red-400 shrink-0"
+                          className="opacity-0 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100 text-white/40 hover:text-red-400 shrink-0"
                           aria-label={`Delete template ${u.name}`}
                         >
                           <Trash2 size={11} />
@@ -312,7 +312,7 @@ const TemplateCard = memo(function TemplateCard({ t, onApply, onPreview }: { t: 
       <div className="px-2 py-1.5 text-[11px] font-medium truncate bg-[#16181D] text-white/80 flex items-center justify-between">
         <span className="truncate">{t.name}</span>
       </div>
-      <div className="absolute inset-x-0 bottom-9 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-t from-black/70 to-transparent">
+      <div className="absolute inset-x-0 bottom-9 p-1.5 opacity-0 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity bg-gradient-to-t from-black/70 to-transparent">
         <button
           onClick={onApply}
           className="w-full h-8 rounded-lg bg-[#7630D7] hover:bg-[#8b5cf6] text-white text-[11px] font-bold transition-colors"

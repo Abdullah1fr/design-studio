@@ -166,7 +166,7 @@ export function ElementsPanel() {
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-col h-full bg-[#16181D] text-[#EDEEF2]">
       <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
-        <h3 className="font-bold text-sm">Elements</h3>
+        <h3 className="font-bold text-sm max-md:hidden">Elements</h3>
         <div className="flex items-center gap-2 h-9 rounded-lg bg-white/[0.06] border border-white/10 px-2.5 mt-2.5">
           <Search size={13} className="text-white/40 shrink-0" />
           <input

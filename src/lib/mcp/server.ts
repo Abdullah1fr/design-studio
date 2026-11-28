@@ -9,6 +9,8 @@
 import type { NextRequest } from 'next/server'
 import { buildTools, SERVER_VERSION, type ToolResult, type ToolDef } from './tools'
 import { rateLimit } from '@/lib/ai/provider'
+import { currentPrincipal } from './principal'
+import { HEAVY_TOOLS, hitKey, mcpLimits } from './keys'
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-03-26', '2024-11-05', '2025-06-18']
 export const DEFAULT_PROTOCOL_VERSION = '2025-03-26'
@@ -66,7 +68,12 @@ export function mcpTokenConfigured(): boolean {
   return Boolean(process.env.DESIGN_STUDIO_MCP_TOKEN || process.env.CANVIX_MCP_TOKEN)
 }
 
-export function checkAuth(req: NextRequest): JsonRpcResponse | null {
+/**
+ * `pathToken`: secret carried in the URL (`/api/mcp/<token>`) for clients that
+ * can only be given a URL (e.g. claude.ai custom connectors). When provided it
+ * is used instead of the Authorization header.
+ */
+export function checkAuth(req: NextRequest, pathToken?: string): JsonRpcResponse | null {
   // Keep the legacy name as a fallback so existing deployments do not break.
   const expected = process.env.DESIGN_STUDIO_MCP_TOKEN?.trim() || process.env.CANVIX_MCP_TOKEN?.trim() || ''
   if (!expected) {
@@ -81,7 +88,7 @@ export function checkAuth(req: NextRequest): JsonRpcResponse | null {
     }
   }
   const header = req.headers.get('authorization') ?? ''
-  const bearer = header.replace(/^Bearer\s+/i, '').trim()
+  const bearer = pathToken !== undefined ? pathToken.trim() : header.replace(/^Bearer\s+/i, '').trim()
   if (!tokenMatches(expected, bearer)) {
     return {
       jsonrpc: '2.0',
@@ -176,6 +183,11 @@ async function toolsCall(msg: JsonRpcRequest, tools: ToolDef[]): Promise<JsonRpc
   const tool = tools.find((t) => t.name === name)
   if (!tool) {
     return errorResponse(id, INVALID_PARAMS, `Unknown tool "${name}". Call tools/list for the available tools.`)
+  }
+  // heavy tools (AI generation, export) have a tighter per-key budget
+  const principal = currentPrincipal()
+  if (principal.keyId && HEAVY_TOOLS.has(name) && !(await hitKey(principal.keyId, 'heavy', mcpLimits().heavyPerMinute))) {
+    return errorResponse(id, -32000, `Rate limit: "${name}" is a heavy tool — max ${mcpLimits().heavyPerMinute} calls per minute per key. Wait a moment and retry.`)
   }
   try {
     const result: ToolResult = await tool.handler(args)
@@ -319,7 +331,20 @@ export async function handleMcpRequest(req: NextRequest): Promise<McpOutcome> {
   return handleMcpText(text, req)
 }
 
-/** Rate limit for the MCP endpoint (per IP, generous — agents batch). */
+/**
+ * Requests per minute per IP for the OWNER token (the server operator). Personal
+ * keys are limited per key instead — see keys.ts. DESIGN_STUDIO_MCP_RATE_LIMIT
+ * overrides it, and 0 = unlimited.
+ */
+export function mcpRateLimitPerMinute(): number {
+  const raw = process.env.DESIGN_STUDIO_MCP_RATE_LIMIT?.trim()
+  if (raw === undefined || raw === '') return 120
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 120
+}
+
 export function mcpRateLimit(req: NextRequest): boolean {
-  return rateLimit('mcp', req, 120, 60).ok
+  const limit = mcpRateLimitPerMinute()
+  if (limit === 0) return true
+  return rateLimit('mcp', req, limit, 60).ok
 }

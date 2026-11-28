@@ -25,7 +25,7 @@ export function ToolsPanel() {
   return (
     <div className="flex flex-col h-full bg-[#16181D] text-[#EDEEF2]">
       <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
-        <h3 className="font-bold text-sm">Tools</h3>
+        <h3 className="font-bold text-sm max-md:hidden">Tools</h3>
         <div className="flex gap-1 mt-2.5 bg-white/[0.05] rounded-xl p-1">
           {SUB_TABS.map((t) => (
             <button

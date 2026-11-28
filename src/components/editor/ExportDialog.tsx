@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Download, Loader2, FileImage, FileType2, FileCode2, Film, ImagePlay, Presentation, Globe } from 'lucide-react'
+import { Download, Loader2, FileImage, FileType2, FileCode2, Film, ImagePlay, Presentation, Globe, Braces, Copy, Check } from 'lucide-react'
 import { useEditorStore } from '@/store/editor-store'
 import { captureStage, canvasBridge } from './canvas/canvas-bridge'
 import { exportDesignToSVGs, downloadSVG } from '@/lib/svg-export'
@@ -33,8 +33,21 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
+/** keeps letters of any script (Arabic names stay readable), drops characters a file system rejects */
 function sanitizeFilename(name: string): string {
-  return (name || 'canvix-design').trim().toLowerCase().replace(/[^a-z0-9-_ ]/g, '').replace(/\s+/g, '-') || 'canvix-design'
+  const clean = (name || '')
+    .normalize('NFKC')
+    .trim()
+    .replace(/[^\p{L}\p{N}\-_ ]/gu, '')
+    .replace(/\s+/g, '-')
+    .slice(0, 80)
+  return clean || 'design'
+}
+
+function downloadText(text: string, filename: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }))
+  triggerDownload(url, filename)
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 
 function triggerDownload(url: string, filename: string) {
@@ -58,6 +71,7 @@ const FORMATS = [
   { id: 'pdf', label: 'PDF', hint: 'Vector text · all pages', icon: FileType2 },
   { id: 'pptx', label: 'PPTX', hint: 'PowerPoint · editable slides', icon: Presentation },
   { id: 'svg', label: 'SVG', hint: 'Vector · editable', icon: FileCode2 },
+  { id: 'json', label: 'JSON', hint: 'Design data · for developers', icon: Braces },
   { id: 'html', label: 'Web page', hint: 'Interactive · sounds work', icon: Globe },
   { id: 'mp4', label: 'Video', hint: 'MP4 / WebM · animated', icon: Film },
   { id: 'gif', label: 'GIF', hint: 'Animated · loops', icon: ImagePlay },
@@ -100,6 +114,11 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [gifRangeMode, setGifRangeMode] = useState<'current' | 'all' | 'range'>('all')
   const [gifFrom, setGifFrom] = useState(1)
   const [gifTo, setGifTo] = useState(pages.length)
+  // JSON / code export (for developers)
+  const [jsonEmbed, setJsonEmbed] = useState(true)
+  const [copied, setCopied] = useState(false)
+  const designW = useEditorStore((s) => s.width)
+  const designH = useEditorStore((s) => s.height)
   const videoFormat = detectVideoFormat()
   const videoDuration = estimateVideoDuration(pages)
   // v0.15 R2: which engine will exportVideo use for THIS design?
@@ -156,6 +175,55 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     gifError = e instanceof Error ? e.message : String(e)
   }
   const gifSize2d = computeExportSize(canvasBridge.pageWidth || 1080, canvasBridge.pageHeight || 1080, gifSize)
+
+  /** the document as JSON — the same shape the MCP / app API returns, plus embedded images on request */
+  const buildJson = async () => {
+    const pagesToExport = allPages ? pages : [pages[currentPage]]
+    let out: typeof pages = pagesToExport
+    if (jsonEmbed) {
+      const { inlineMediaImages } = await import('@/lib/svg-export')
+      out = await inlineMediaImages(pagesToExport)
+    }
+    return JSON.stringify(
+      {
+        format: 'design-studio/design',
+        version: 1,
+        name,
+        width: designW,
+        height: designH,
+        exportedAt: new Date().toISOString(),
+        pages: out,
+      },
+      null,
+      2,
+    )
+  }
+
+  /** copy the code (SVG markup or JSON) to the clipboard instead of saving a file */
+  const copyCode = async () => {
+    setBusy(true)
+    try {
+      let text = ''
+      if (format === 'json') {
+        text = await buildJson()
+      } else {
+        const pagesToExport = allPages ? pages : [pages[currentPage]]
+        await primePluginRenders(collectPluginElements(pagesToExport), 'export')
+        const { inlineMediaImages } = await import('@/lib/svg-export')
+        const inlined = await inlineMediaImages(pagesToExport)
+        text = exportDesignToSVGs(inlined, canvasBridge.pageWidth, canvasBridge.pageHeight).join('\n\n')
+      }
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+      toast({ title: 'Code copied', description: `${(text.length / 1024).toFixed(0)} KB in your clipboard` })
+    } catch (err) {
+      console.error('Copy failed', err)
+      toast({ title: 'Could not copy', description: 'Use Download instead.', variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const run = async () => {
     setBusy(true)
@@ -232,6 +300,16 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         toast({
           title: `PPTX downloaded (${result.pages} slide${result.pages > 1 ? 's' : ''})`,
           description: `${result.natives} editable elements · ${result.rasters} snapshot${result.rasters === 1 ? '' : 's'}${result.notes ? ` · ${result.notes} notes page${result.notes === 1 ? '' : 's'}` : ''} — opens in PowerPoint, Keynote and Google Slides.`,
+        })
+        onOpenChange(false)
+        return
+      }
+      if (format === 'json') {
+        const text = await buildJson()
+        downloadText(text, `${base}.json`, 'application/json')
+        toast({
+          title: 'JSON downloaded',
+          description: `${allPages ? pages.length : 1} page${allPages && pages.length > 1 ? 's' : ''} · ${(text.length / 1024).toFixed(0)} KB${jsonEmbed ? ' · images embedded' : ''}`,
         })
         onOpenChange(false)
         return
@@ -389,6 +467,20 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <p className="text-[11px] text-muted-foreground py-3">
                 Vector export — resolution-independent, opens in browsers & vector editors.
               </p>
+            ) : format === 'json' ? (
+              <div className="text-[11px] text-muted-foreground space-y-2.5 py-1">
+                <p>
+                  The whole design as data: pages, elements, positions, fonts, colours. Use it in your own code, import it
+                  with the API / MCP tools, or keep it as a backup.
+                </p>
+                <label className="flex items-center justify-between rounded-xl border border-white/15 px-4 py-3 cursor-pointer">
+                  <span>
+                    Embed images in the file
+                    <span className="block font-normal">On: works anywhere, larger file · Off: images stay as links</span>
+                  </span>
+                  <input type="checkbox" checked={jsonEmbed} onChange={(e) => setJsonEmbed(e.target.checked)} className="accent-[#00C4CC] h-4 w-4" />
+                </label>
+              </div>
             ) : format === 'html' ? (
               <p className="text-[11px] text-muted-foreground py-3">
                 One web-page file you can send or host anywhere. Elements with an Action (play a sound, open a
@@ -554,8 +646,8 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           {pages.length > 1 && format !== 'mp4' && format !== 'gif' && (
             <label className="flex items-center justify-between rounded-xl border border-white/15 px-4 py-3 cursor-pointer">
               <span className="text-sm font-medium">
-                {format === 'pdf' || format === 'pptx' || format === 'html' ? 'Include all pages' : 'Download all pages'}
-                <span className="block text-[11px] text-muted-foreground font-normal">{format === 'pdf' || format === 'pptx' || format === 'html' ? `${pages.length} pages in one ${format.toUpperCase()} file` : `${pages.length} files, one per page`}</span>
+                {format === 'pdf' || format === 'pptx' || format === 'html' || format === 'json' ? 'Include all pages' : 'Download all pages'}
+                <span className="block text-[11px] text-muted-foreground font-normal">{format === 'pdf' || format === 'pptx' || format === 'html' || format === 'json' ? `${pages.length} pages in one ${format.toUpperCase()} file` : `${pages.length} files, one per page`}</span>
               </span>
               <input type="checkbox" checked={allPages} onChange={(e) => setAllPages(e.target.checked)} className="accent-[#00C4CC] h-4 w-4" />
             </label>
@@ -573,6 +665,11 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
+          {(format === 'svg' || format === 'json') && (
+            <Button variant="outline" onClick={() => void copyCode()} disabled={busy} className="gap-2">
+              {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy code'}
+            </Button>
+          )}
           <Button className="btn-brand-gradient gap-2 px-6" onClick={run} disabled={busy || (format === 'gif' && gifError !== null)}>
             {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             {busy ? 'Exporting…' : format === 'gif' ? 'Download GIF' : `Download ${pageCount} ${format.toUpperCase()}`}

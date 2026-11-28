@@ -5,6 +5,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — phone editor, layers, export
+
+- **Bottom sheets on phones.** Tool panels (Templates, Text, Brand…), Comments, the font
+  picker, the colour menu and the toolbar popovers now slide up from the bottom and cover
+  about half the screen (drag the handle to expand, collapse or close). They float above
+  the page, so nothing underneath moves; tapping the design dismisses a panel.
+- **Layers is reachable.** It is now a tab in the tool rail. Rows have always-visible lock /
+  hide buttons, drag-to-reorder, multi-select, group / ungroup / duplicate / rename, and big
+  front / up / down / back buttons.
+- **Touch fixes.** Controls that only appeared on hover (page duplicate / delete, upload and
+  brand deletes, user-template Apply, CSV fill) are visible on touch screens; selection
+  handles are bigger on touch.
+- **Text editing.** The selection frame is hidden while typing into a text box, leaving one
+  clean frame instead of two overlapping ones.
+- **Export for developers.** New JSON export (whole design as data, images optionally
+  embedded) and "Copy code" for SVG / JSON. File names keep Arabic and other scripts.
+- **Crash handling.** Panels and toolbars have their own error boundary (a failing panel
+  shows "Try again" instead of taking the editor down) and crash diagnostics now include the
+  React component stack.
+
 ### Added
 
 - **Unified independent image-generation engine** — the editor image generator,

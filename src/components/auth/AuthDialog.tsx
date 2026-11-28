@@ -91,13 +91,15 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
         <div className="p-6">
           <DialogHeader className="items-start space-y-2">
             <div className="flex items-center gap-2.5">
-              <Logo size={24} />
+              <Logo size={30} />
               <DialogTitle className="text-lg font-semibold">
                 {hasGoogle ? 'Sign in to Design Studio' : mode === 'login' ? 'Welcome back' : 'Create your free account'}
               </DialogTitle>
             </div>
             <DialogDescription className="text-white/50 text-[13px] leading-relaxed text-left">
-              {mode === 'login'
+              {hasGoogle
+                ? 'Signing in is optional. Continue with Google to keep your designs private and reach them from any device.'
+                : mode === 'login'
                 ? 'Sign in to keep your designs private to your account.'
                 : 'Free forever — every feature, every template, no subscriptions. Accounts just keep your work yours.'}
             </DialogDescription>
@@ -124,7 +126,7 @@ function AuthDialogForm({ onOpenChange, onAuthed, initialMode }: Omit<AuthDialog
                   onClick={() => setShowUsername(true)}
                   className="mt-4 w-full text-center text-[12.5px] text-white/45 hover:text-white/70 underline-offset-2 hover:underline"
                 >
-                  Use a username and password instead
+                  Sign in with a username instead
                 </button>
               )}
             </div>

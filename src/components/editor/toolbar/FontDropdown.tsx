@@ -6,6 +6,7 @@ import { FONTS } from '@/lib/editor-utils'
 import type { FontOption } from '@/lib/fonts/catalog'
 import { ensureFontLoaded, ensureFontsLoaded, loadCustomFonts, type CustomFont } from '@/lib/fonts/loader'
 import { toast } from '@/hooks/use-toast'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { cn } from '@/lib/utils'
 
 const PAGE = 40
@@ -325,34 +326,206 @@ export function FontDropdown({ value, onChange }: FontDropdownProps) {
         <ChevronDown size={12} className="opacity-60 shrink-0" />
       </button>
 
-      {open && pos && (
+      {open && pos && (sheet ? (
+        <BottomSheet open onClose={close} title="Fonts" backdrop="clear" height="half" expandable scroll={false} zIndex={80}>
+          <div className="flex h-full min-h-0 flex-col">
+        {/* header: search + script switch + category chips */}
+        <div className="p-3 pb-2 border-b border-white/[0.07] shrink-0 space-y-2">
+          <div className="flex items-center gap-2 h-10 rounded-xl bg-white/[0.06] border border-white/10 px-3 focus-within:border-[#7630D7]/70 focus-within:bg-white/[0.08]">
+            <Search size={14} className="text-white/40 shrink-0" />
+            <input
+              autoFocus={!sheet}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onSearchKey}
+              className="bg-transparent outline-none text-[13px] text-white w-full placeholder:text-white/35"
+              placeholder={`Search ${allFonts.length} fonts…`}
+              aria-label="Search fonts"
+              aria-controls="ds-font-list"
+              aria-activedescendant={navList.length ? `ds-font-opt-${active}` : undefined}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {query && (
+              <button onClick={() => setQuery('')} aria-label="Clear search" className="text-white/40 hover:text-white/80 shrink-0">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg bg-white/[0.05] p-0.5" role="tablist" aria-label="Script">
+            {scriptTabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={script === t.id}
+                onClick={() => setScript(t.id)}
+                className={cn(
+                  'flex-1 h-7 rounded-md text-[12px] font-medium transition-colors',
+                  script === t.id ? 'bg-white/[0.16] text-white shadow-sm' : 'text-white/55 hover:text-white',
+                )}
+                style={t.id === 'arabic' ? { fontFamily: 'Cairo, Inter, sans-serif' } : undefined}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="-mx-3 px-3 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="tablist" aria-label="Font categories">
+            {chips.map((c) => {
+              const n = counts[c.id] ?? 0
+              const disabled = n === 0 && c.id !== 'all' && cat !== c.id
+              return (
+                <button
+                  key={c.id}
+                  role="tab"
+                  aria-selected={cat === c.id}
+                  disabled={disabled}
+                  onClick={() => setCat(c.id)}
+                  className={cn(
+                    'shrink-0 h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors inline-flex items-center gap-1',
+                    cat === c.id
+                      ? 'bg-[#7630D7] border-[#7630D7] text-white'
+                      : 'bg-transparent text-white/65 border-white/12 hover:text-white hover:border-white/25',
+                    disabled && 'opacity-35 pointer-events-none',
+                  )}
+                >
+                  {c.id === 'fav' && <Star size={10} className="fill-current" />}
+                  {c.label}
+                  <span className="opacity-60 tabular-nums">{n}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* font rows */}
+        <div
+          ref={listRef}
+          id="ds-font-list"
+          role="listbox"
+          aria-label="Fonts"
+          className="flex-1 min-h-0 overflow-y-auto cv-scroll pb-1"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 200 && shown < list.length) setShown((n) => n + PAGE)
+          }}
+        >
+          {sections.map((sec) => (
+            <div key={sec.id}>
+              <div className="sticky top-0 z-[1] px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40 bg-[var(--cv-menu,#121319)]">
+                {sec.title}
+              </div>
+              {sec.items.map((f) => {
+                rowIndex++
+                const i = rowIndex
+                const isCustom = f.category === 'custom'
+                const customFont = isCustom ? custom.find((c) => c.family === f.family) : null
+                const arabic = f.script === 'arabic'
+                const selected = value === f.family
+                const fav = favSet.has(f.family)
+                const nWeights = f.weights.split(',').length
+                return (
+                  <div
+                    key={`${sec.id}-${f.family}`}
+                    id={`ds-font-opt-${i}`}
+                    data-nav={i}
+                    role="option"
+                    aria-selected={selected}
+                    onMouseMove={() => active !== i && setActive(i)}
+                    className={cn(
+                      'group relative flex items-center gap-1 pl-2 pr-1.5 mx-1.5 h-[54px] rounded-lg cursor-pointer',
+                      selected && 'bg-[#7630D7]/15',
+                      active === i && 'bg-white/[0.09]',
+                    )}
+                  >
+                    <button
+                      onClick={() => choose(f.family)}
+                      className="flex items-center gap-2.5 flex-1 min-w-0 h-full text-left"
+                      tabIndex={-1}
+                    >
+                      <Check size={13} className={cn('shrink-0', selected ? 'text-[#7BE8E1]' : 'text-transparent')} />
+                      <span className="flex-1 min-w-0 flex flex-col justify-center">
+                        <span
+                          className="block truncate text-[19px] leading-[1.25] text-white"
+                          style={{ fontFamily: `"${f.family}", Inter, sans-serif` }}
+                          dir={arabic ? 'rtl' : 'ltr'}
+                          lang={arabic ? 'ar' : undefined}
+                        >
+                          <bdi style={{ textAlign: 'left' }}>{arabic ? ARABIC_SAMPLE : displayName(f)}</bdi>
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[10px] text-white/40 leading-tight mt-0.5">
+                          <span className="truncate">{arabic ? displayName(f) : CATEGORY_LABEL[f.category]}</span>
+                          <span aria-hidden>·</span>
+                          <span className="shrink-0">{nWeights} {nWeights === 1 ? 'weight' : 'weights'}</span>
+                          {arabic && <span className="shrink-0 rounded bg-[#7BE8E1]/12 px-1 text-[#7BE8E1]/90" style={{ fontFamily: 'Cairo, Inter, sans-serif' }}>عربي</span>}
+                        </span>
+                      </span>
+                    </button>
+                    {customFont && (
+                      <button
+                        onClick={() => void removeCustom(customFont.id)}
+                        className="h-8 w-8 grid place-items-center rounded-md text-white/40 hover:text-red-400 hover:bg-white/10 shrink-0"
+                        aria-label={`Delete font ${f.label}`}
+                        title="Delete uploaded font"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => toggleFav(f.family)}
+                      tabIndex={-1}
+                      aria-label={fav ? `Remove ${f.label} from favorites` : `Add ${f.label} to favorites`}
+                      aria-pressed={fav}
+                      title={fav ? 'Remove from favorites' : 'Add to favorites'}
+                      className={cn(
+                        'h-8 w-8 grid place-items-center rounded-md shrink-0 hover:bg-white/10 transition-opacity',
+                        fav ? 'text-amber-300 opacity-100' : 'text-white/35 hover:text-white/80 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
+                      )}
+                    >
+                      <Star size={14} className={fav ? 'fill-current' : ''} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          {!navList.length && (
+            <div className="px-4 py-10 text-center text-[12px] text-white/45">
+              {cat === 'fav' ? 'Star a font to keep it here.' : query ? <>No fonts match “{query}”.</> : 'No fonts here yet.'}
+            </div>
+          )}
+          {shown < list.length && (
+            <button onClick={() => setShown((n) => n + PAGE)} className="w-full py-2.5 text-[11px] text-white/50 hover:text-white">
+              Show more ({list.length - shown} left)
+            </button>
+          )}
+        </div>
+
+        {/* upload */}
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="shrink-0 w-full flex items-center justify-center gap-1.5 h-11 border-t border-white/[0.07] text-[12px] text-white/65 hover:text-white hover:bg-white/[0.05] transition-colors"
+          aria-label="Upload a custom font"
+        >
+          <Upload size={13} /> Upload your own font (.ttf .otf .woff .woff2)
+        </button>
+
+          </div>
+        </BottomSheet>
+      ) : (
         <>
           <div
-            className={cn('fixed inset-0 z-[60]', sheet && 'bg-black/50')}
+            className="fixed inset-0 z-[60]"
             onClick={close}
             onContextMenu={(e) => { e.preventDefault(); close() }}
           />
           <div
-            className={cn(
-              'cv-menu !p-0 flex flex-col overflow-hidden',
-              sheet
-                ? '!fixed !inset-x-0 !bottom-0 !top-auto !left-0 !right-0 !min-w-0 !max-w-none !rounded-b-none !rounded-t-2xl h-[78vh]'
-                : '!min-w-[320px] !max-w-[320px] !rounded-xl h-[440px]',
-            )}
-            style={sheet ? undefined : { left: pos.x, top: pos.y }}
+            className="cv-menu !p-0 flex flex-col overflow-hidden !min-w-[320px] !max-w-[320px] !rounded-xl h-[440px]"
+            style={{ left: pos.x, top: pos.y }}
             role="dialog"
             aria-label="Choose a font"
           >
-            {sheet && (
-              <div className="flex items-center justify-between px-4 pt-3 pb-1">
-                <div className="mx-auto absolute left-1/2 -translate-x-1/2 top-1.5 h-1 w-9 rounded-full bg-white/20" />
-                <span className="text-[13px] font-semibold text-white/90">Fonts</span>
-                <button onClick={close} aria-label="Close" className="h-8 w-8 grid place-items-center rounded-full text-white/60 hover:bg-white/10">
-                  <X size={16} />
-                </button>
-              </div>
-            )}
-
             {/* header: search + script switch + category chips */}
             <div className="p-3 pb-2 border-b border-white/[0.07] shrink-0 space-y-2">
               <div className="flex items-center gap-2 h-10 rounded-xl bg-white/[0.06] border border-white/10 px-3 focus-within:border-[#7630D7]/70 focus-within:bg-white/[0.08]">
@@ -534,9 +707,10 @@ export function FontDropdown({ value, onChange }: FontDropdownProps) {
             >
               <Upload size={13} /> Upload your own font (.ttf .otf .woff .woff2)
             </button>
+
           </div>
         </>
-      )}
+      ))}
     </div>
   )
 }

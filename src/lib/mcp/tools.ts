@@ -6,6 +6,7 @@
 
 import type { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { currentPrincipal } from './principal'
 import { safeFetch } from './ssrf-guard'
 import { FONTS } from '@/lib/editor-utils'
 import { isImageFilterId } from '@/lib/image-filters'
@@ -141,7 +142,38 @@ const AGENT_ACTOR = 'agent:mcp'
 async function getDesign(designId: string) {
   const design = await db.design.findUnique({ where: { id: designId } })
   if (!design || design.deletedAt) return null
+  // personal keys only reach the key owner's own designs (the owner token is unscoped)
+  const { userId } = currentPrincipal()
+  if (userId && design.ownerId !== userId) return null
   return design
+}
+
+/** Filter for listing: personal keys see only their own designs; the owner token / app key sees everything. */
+function scopeFilter(): { ownerId?: string } {
+  const { userId } = currentPrincipal()
+  return userId ? { ownerId: userId } : {}
+}
+
+// Designs made through the owner token or the first-party app key belong to the account named in
+// DESIGN_STUDIO_OWNER_USERNAME, so they land in that person's dashboard. Without it they get a
+// marker in `anonKey`: an ownerless design with a NULL anonKey counts as "legacy" and shows up
+// for (and can be claimed by) every signed-in user, so API-made designs must never look like that.
+const SYSTEM_ANON_KEY = 'system:api'
+let ownerCache: { name: string; id: string | null; exp: number } | null = null
+
+async function newDesignOwner(): Promise<{ ownerId: string } | { anonKey: string }> {
+  const { userId } = currentPrincipal()
+  if (userId) return { ownerId: userId }
+  const name = (process.env.DESIGN_STUDIO_OWNER_USERNAME || '').trim().toLowerCase()
+  if (name) {
+    const now = Date.now()
+    if (!ownerCache || ownerCache.name !== name || ownerCache.exp < now) {
+      const user = await db.user.findUnique({ where: { username: name }, select: { id: true } }).catch(() => null)
+      ownerCache = { name, id: user?.id ?? null, exp: now + 5 * 60_000 }
+    }
+    if (ownerCache.id) return { ownerId: ownerCache.id }
+  }
+  return { anonKey: SYSTEM_ANON_KEY }
 }
 
 async function saveDesign(designId: string, pages: PageData[]): Promise<void> {
@@ -335,7 +367,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     handler: async (args) => {
       const query = asString(args.query, '').toLowerCase()
       const designs = await db.design.findMany({
-        where: { deletedAt: null },
+        where: { deletedAt: null, ...scopeFilter() },
         select: { id: true, name: true, width: true, height: true, updatedAt: true, pages: true },
         take: 40,
         orderBy: { updatedAt: 'desc' },
@@ -440,6 +472,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
             height: template.height,
             pages: (pages.length ? pages : [createPage()]) as object,
             source: `template:${template.slug}`,
+            ...(await newDesignOwner()),
           },
         })
         return ok({ design_id: design.id, name, width: design.width, height: design.height, fromTemplate: template.slug, editUrl: editUrl(design.id, origin) })
@@ -447,7 +480,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
       const width = clamp(asInt(args.width, 1080), 40, 8000)
       const height = clamp(asInt(args.height, 1080), 40, 8000)
       const design = await db.design.create({
-        data: { name, width, height, pages: [createPage()] as unknown as object, source: 'mcp' },
+        data: { name, width, height, pages: [createPage()] as unknown as object, source: 'mcp', ...(await newDesignOwner()) },
       })
       return ok({ design_id: design.id, name, width, height, pageCount: 1, editUrl: editUrl(design.id, origin) })
     },
@@ -506,7 +539,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         const spec = normalizeGeneratedDesign(parsed, width, height)
         const name = (asString(args.name, '') || asString(parsed.name, 'Generated design')).slice(0, 80) || 'Generated design'
         const design = await db.design.create({
-          data: { name, width: spec.width, height: spec.height, pages: spec.pages as unknown as object, source: 'ai:mcp' },
+          data: { name, width: spec.width, height: spec.height, pages: spec.pages as unknown as object, source: 'ai:mcp', ...(await newDesignOwner()) },
         })
         await recordUsage('assistant', 'zai', true)
         return ok({

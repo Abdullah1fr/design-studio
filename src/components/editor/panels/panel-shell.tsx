@@ -32,8 +32,9 @@ export function PanelShell({ title, subtitle, searchPlaceholder, onSearch, searc
 
   return (
     <div className="flex flex-col h-full bg-[#16181D] text-[#EDEEF2]">
-      <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
-        <div className="flex items-center justify-between">
+      {/* phones: the bottom sheet already shows the title and the close button, so only the hint stays */}
+      <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] shrink-0 max-md:pt-2.5 max-md:pb-2.5">
+        <div className="flex items-center justify-between max-md:hidden">
           <h3 className="font-bold text-sm">{title}</h3>
           {onClose && (
             <button onClick={onClose} className="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 md:hidden" aria-label="Close panel">
@@ -41,7 +42,7 @@ export function PanelShell({ title, subtitle, searchPlaceholder, onSearch, searc
             </button>
           )}
         </div>
-        {subtitle && <p className="text-xs text-white/50 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-white/50 mt-0.5 max-md:mt-0">{subtitle}</p>}
       </div>
 
       {searchPlaceholder && (

@@ -22,7 +22,7 @@ export function BackgroundPanel() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-4 pb-3 border-b border-white/[0.07]">
-        <h3 className="font-bold text-sm">Background</h3>
+        <h3 className="font-bold text-sm max-md:hidden">Background</h3>
         <p className="text-xs text-white/50 mt-0.5">Applies to the current page. White works great for print.</p>
       </div>
       <div className="flex-1 overflow-y-auto cv-scroll-dark p-4">

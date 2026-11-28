@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useEditorStore } from '@/store/editor-store'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
 
 /**
  * One undo step per slider / number gesture, recorded BEFORE the first change.
@@ -40,8 +41,12 @@ export function ToolbarPopover({
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
+  /** phones get a bottom sheet instead of a popover floating over the toolbar */
+  const [phone, setPhone] = useState(false)
+
   const toggle = () => {
     if (!open) {
+      setPhone(window.innerWidth < 640)
       const r = ref.current?.getBoundingClientRect()
       if (r) {
         const x = Math.min(r.left, window.innerWidth - width - 12)
@@ -55,7 +60,12 @@ export function ToolbarPopover({
   return (
     <div ref={ref} className="relative shrink-0">
       <span onClick={toggle}>{trigger(open)}</span>
-      {open && pos && (
+      {open && phone && (
+        <BottomSheet open onClose={() => setOpen(false)} title={title ?? 'Options'} backdrop="clear" height="auto" expandable={false} zIndex={80}>
+          <div className="p-4">{children}</div>
+        </BottomSheet>
+      )}
+      {open && !phone && pos && (
         <>
           <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} onContextMenu={(e) => { e.preventDefault(); setOpen(false) }} />
           <div className="cv-pop" style={{ left: pos.x, top: pos.y, minWidth: width }}>

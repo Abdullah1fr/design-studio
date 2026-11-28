@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkAuth, handleMcpRequest, mcpRateLimit, mcpTokenConfigured } from '@/lib/mcp/server'
+import { handleMcpRequest, mcpTokenConfigured } from '@/lib/mcp/server'
+import { authenticateMcp } from '@/lib/mcp/auth'
+import { runAs } from '@/lib/mcp/principal'
 import { withLogging } from '@/lib/observability'
 
 export const runtime = 'nodejs'
@@ -9,9 +11,8 @@ export const maxDuration = 120
 // POST /api/mcp — Model Context Protocol endpoint
 // (Streamable HTTP, stateless profile; see src/lib/mcp/server.ts)
 //
-// Auth:     Authorization: Bearer <DESIGN_STUDIO_MCP_TOKEN>
-// Disabled: until CANVIX_MCP_TOKEN is set (responds with a
-//           JSON-RPC error explaining how to enable it).
+// Auth:     Authorization: Bearer <personal key dsk_…  |  owner token>
+//           (see src/lib/mcp/auth.ts — personal keys are scoped per account)
 // GET:      405 (no server-initiated SSE stream — spec-compliant)
 // ─────────────────────────────────────────────────────────────
 
@@ -47,18 +48,9 @@ function withCors(req: NextRequest, res: NextResponse): NextResponse {
 }
 
 async function __canvix_post(req: NextRequest) {
-  const authError = checkAuth(req)
-  if (authError) {
-    const status = authError.error?.code === -32001 ? 401 : 503
-    return withCors(req, NextResponse.json(authError, { status }))
-  }
-  if (!mcpRateLimit(req)) {
-    return withCors(req, NextResponse.json(
-      { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Rate limit reached — max 120 requests/minute.' } },
-      { status: 429 }
-    ))
-  }
-  const outcome = await handleMcpRequest(req)
+  const auth = await authenticateMcp(req)
+  if (!auth.ok) return withCors(req, NextResponse.json(auth.body, { status: auth.status }))
+  const outcome = await runAs(auth.principal, () => handleMcpRequest(req))
   if (outcome.status === 202) {
     return withCors(req, new NextResponse(null, { status: 202 }))
   }

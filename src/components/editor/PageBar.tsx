@@ -86,9 +86,9 @@ export function PageBar() {
                 </span>
               ) : null}
               {pages.length > 1 && (
-                <div className="absolute top-1 right-1 hidden group-hover:flex gap-0.5">
+                <div className="absolute top-1 right-1 hidden group-hover:flex [@media(pointer:coarse)]:flex gap-0.5">
                   <button
-                    className="h-5 w-5 rounded bg-black/55 text-white flex items-center justify-center hover:bg-black/80"
+                    className="h-5 w-5 [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 rounded bg-black/55 text-white flex items-center justify-center hover:bg-black/80"
                     onClick={() => duplicatePage(i)}
                     title="Duplicate page"
                     aria-label="Duplicate page"
@@ -96,7 +96,7 @@ export function PageBar() {
                     <Copy size={10} />
                   </button>
                   <button
-                    className="h-5 w-5 rounded bg-black/55 text-white flex items-center justify-center hover:bg-red-600"
+                    className="h-5 w-5 [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 rounded bg-black/55 text-white flex items-center justify-center hover:bg-red-600"
                     onClick={() => deletePage(i)}
                     title="Delete page"
                     aria-label="Delete page"

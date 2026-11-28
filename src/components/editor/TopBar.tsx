@@ -3,7 +3,7 @@
 import { ThemeToggle, applyTheme, currentTheme } from '@/components/ThemeToggle'
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
-import { Home, MessageCircle, Play, Presentation, Share2, ChevronDown, Undo2, Redo2, Download, Github, Cloud, Check, Loader2, Ruler, History, Languages, Wand2, Zap, MousePointer2, Brush, Eye, BookMarked } from 'lucide-react'
+import { Home, MessageCircle, Play, Presentation, Share2, ChevronDown, Undo2, Redo2, Download, Settings, Cloud, Check, Loader2, Ruler, History, Languages, Wand2, Zap, MousePointer2, Brush, Eye, BookMarked } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
 import { useEditorStore } from '@/store/editor-store'
 import { interactionMode } from '@/lib/editor-utils'
@@ -23,6 +23,7 @@ import { ContextToolbar } from './PropertiesBar'
 // Loaded on first open only (keeps the editor's first load light).
 const ExportDialog = dynamic(() => import('./ExportDialog').then((m) => m.ExportDialog), { ssr: false })
 const ShareDialog = dynamic(() => import('./ShareDialog').then((m) => m.ShareDialog), { ssr: false })
+const SettingsHost = dynamic(() => import('@/components/settings/SettingsHost').then((m) => m.SettingsHost), { ssr: false })
 
 /** Canva-2026 editor topbar: 56px cyan→purple gradient, white text, File/Resize/Editing left, Preview/Share right. */
 export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; onShortcuts: () => void }) {
@@ -58,11 +59,14 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
   const [exportOpen, setExportOpen] = useState(false)
   const [resizeOpen, setResizeOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   // mount once first opened, then stay mounted (keeps an in-flight export alive after closing)
   const [exportSeen, setExportSeen] = useState(false)
   const [shareSeen, setShareSeen] = useState(false)
+  const [settingsSeen, setSettingsSeen] = useState(false)
   if (exportOpen && !exportSeen) setExportSeen(true)
   if (shareOpen && !shareSeen) setShareSeen(true)
+  if (settingsOpen && !settingsSeen) setSettingsSeen(true)
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [translateOpen, setTranslateOpen] = useState(false)
   const [saveTplOpen, setSaveTplOpen] = useState(false)
@@ -132,13 +136,11 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
             <Download size={15} /> Download
           </DropdownMenuItem>
           <DropdownMenuSeparator className="bg-white/10" />
+          <DropdownMenuItem className="gap-2" onClick={() => setSettingsOpen(true)}>
+            <Settings size={15} /> Settings
+          </DropdownMenuItem>
           <DropdownMenuItem className="gap-2" onClick={onShortcuts}>
             Keyboard shortcuts
-          </DropdownMenuItem>
-          <DropdownMenuItem className="gap-2" asChild>
-            <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer">
-              <Github size={15} /> GitHub repository
-            </a>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -252,6 +254,7 @@ export function TopBar({ onSave, onShortcuts }: { onSave: () => Promise<void>; o
       {(exportOpen || exportSeen) && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
       <ResizeDialog open={resizeOpen} onOpenChange={setResizeOpen} />
       {(shareOpen || shareSeen) && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} />}
+      {(settingsOpen || settingsSeen) && <SettingsHost open={settingsOpen} onOpenChange={setSettingsOpen} initialSection="editor" />}
       <VersionHistoryDialog open={versionsOpen} onOpenChange={setVersionsOpen} />
       <SaveAsTemplateDialog open={saveTplOpen} onOpenChange={setSaveTplOpen} />
       <TranslateDialog open={translateOpen} onOpenChange={setTranslateOpen} />

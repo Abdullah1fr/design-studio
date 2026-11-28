@@ -400,7 +400,7 @@ export function BrandPanel() {
             </label>
             <button
               onClick={() => applyColor(c)}
-              className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#7630D7] text-white items-center justify-center hidden group-hover:flex hover:bg-[#8B5CF6] shadow-lg"
+              className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#7630D7] text-white items-center justify-center hidden group-hover:flex [@media(pointer:coarse)]:flex hover:bg-[#8B5CF6] shadow-lg"
               aria-label={`Apply ${c} to selection`}
               title="Apply to selection"
             >
@@ -434,7 +434,7 @@ export function BrandPanel() {
                   ))}
                 </div>
                 <button
-                  className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-red-400"
+                  className="opacity-0 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100 text-white/40 hover:text-red-400"
                   onClick={() => persist({ ...local, palettes: local.palettes!.filter((_, i) => i !== pi) })}
                   aria-label="Delete palette"
                 >
@@ -474,7 +474,7 @@ export function BrandPanel() {
               <img src={src} alt="Brand logo" className="max-w-full max-h-full object-contain p-1" />
             </button>
             <button
-              className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-white/60 hover:text-red-400 bg-black/50 rounded p-0.5"
+              className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100 text-white/60 hover:text-red-400 bg-black/50 rounded p-0.5"
               onClick={() => persist({ ...local, logos: local.logos!.filter((_, j) => j !== i) })}
               aria-label="Remove logo"
             >

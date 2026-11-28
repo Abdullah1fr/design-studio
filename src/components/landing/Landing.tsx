@@ -4,9 +4,12 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import { Reveal } from '@/components/ui/reveal'
 import { FONTS } from '@/lib/fonts/catalog'
 import { useState } from 'react'
+import { LazyPreview } from '@/components/template-lazy'
+import { AuthDialog } from '@/components/auth/AuthDialog'
+import { TEMPLATES, type TemplateDef } from '@/lib/templates'
+import { TEMPLATE_CATEGORIES } from '@/lib/types'
 import {
   ArrowRight,
-  Github,
   Shapes,
   Type,
   Image as ImageIcon,
@@ -17,32 +20,40 @@ import {
   Palette,
   Undo2,
   Presentation,
-  Instagram,
-  Printer,
-  Video,
-  BadgeCheck,
   Heart,
-  Star,
 } from 'lucide-react'
 import { useAppStore } from '@/store/app-store'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth/client'
 
-// ── Editor mockup (pure CSS, zero assets) ────────────────────
+// ── Real templates (no placeholder blocks — everything shown is a real design) ──
+
+const firstOf = (category: string, pred: (t: TemplateDef) => boolean = () => true) =>
+  TEMPLATES.find((t) => t.category === category && pred(t)) ?? TEMPLATES.find((t) => t.category === category)
+
+/** A real template thumbnail that keeps its own aspect ratio inside a fixed box. */
+function TemplateThumb({ t, className }: { t: TemplateDef; className?: string }) {
+  const wide = t.width >= t.height
+  return (
+    <div className={`flex items-center justify-center overflow-hidden ${className ?? ''}`}>
+      <div
+        className={`${wide ? 'w-full' : 'h-full'} overflow-hidden rounded-md shadow-md shadow-black/30`}
+        style={{ aspectRatio: `${t.width} / ${t.height}` }}
+      >
+        <LazyPreview page={t.pages[0]} width={t.width} height={t.height} />
+      </div>
+    </div>
+  )
+}
 
 function EditorMockup() {
+  const hero = firstOf('social', (t) => t.width === t.height)
+  const side = [firstOf('presentation'), firstOf('thumbnail'), firstOf('print')].filter((t): t is TemplateDef => !!t)
   return (
     <div className="relative w-full aspect-[16/10] rounded-2xl border border-white/10 bg-[#16181D] shadow-2xl shadow-black/50 overflow-hidden">
-      {/* window chrome */}
-      <div className="flex items-center gap-2 px-4 py-2.5 bg-[#22242C] border-b border-white/10">
-        <span className="h-2.5 w-2.5 rounded-full bg-[#FF5C8A]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#FFD166]" />
-        <span className="h-2.5 w-2.5 rounded-full bg-[#34C77B]" />
-        <span className="ml-3 flex-1 max-w-[280px] h-4 rounded bg-[#16181D] border border-white/10" />
-      </div>
-      <div className="flex h-[calc(100%-37px)]">
-        {/* dark rail */}
+      <div className="flex h-full">
+        {/* tool rail */}
         <div className="w-12 bg-[#17181D] flex flex-col items-center pt-3 gap-3">
           {[Presentation, Shapes, Type, ImageIcon, Layers].map((Icon, i) => (
             <div
@@ -55,29 +66,26 @@ function EditorMockup() {
             </div>
           ))}
         </div>
-        {/* panel */}
-        <div className="w-16 sm:w-24 bg-[#16181D] border-r border-white/10 p-2 grid grid-cols-2 gap-2 content-start">
-          {['#FF5C8A', '#00C4CC', '#7D2AE8', '#FFD166', '#34C77B', '#0F4C4C'].map((c) => (
-            <div key={c} className="aspect-square rounded-md" style={{ background: c }} />
+        {/* template panel — real templates */}
+        <div className="hidden sm:flex w-24 lg:w-32 bg-[#16181D] border-r border-white/10 p-2 flex-col gap-2 content-start overflow-hidden">
+          {side.map((t) => (
+            <TemplateThumb key={t.slug} t={t} className="w-full aspect-[4/3]" />
           ))}
         </div>
-        {/* canvas workspace */}
-        <div className="flex-1 bg-[#0B0C10] flex items-center justify-center p-4">
-          <div className="relative w-52 h-40 sm:w-64 sm:h-48 rounded-lg overflow-hidden shadow-lg" style={{ background: 'linear-gradient(135deg,#FF5C8A,#FFB84C)' }}>
-            <div className="absolute top-3 left-3 w-8 h-8 rounded bg-white/80 animate-float" />
-            <div className="absolute top-9 left-3 right-3">
-              <div className="h-4 rounded bg-white/90 mb-1.5" style={{ width: '70%' }} />
-              <div className="h-4 rounded bg-white/70" style={{ width: '45%' }} />
+        {/* canvas workspace — a real design with selection handles */}
+        <div className="flex-1 bg-[#0B0C10] flex items-center justify-center">
+          {hero && (
+            <div className="relative" style={{ height: '84%', aspectRatio: `${hero.width} / ${hero.height}` }}>
+              <div className="absolute inset-0 overflow-hidden rounded-sm shadow-2xl shadow-black/60">
+                <LazyPreview page={hero.pages[0]} width={hero.width} height={hero.height} />
+              </div>
+              <div className="absolute -inset-1 border-2 border-[#00C4CC]/90 rounded pointer-events-none">
+                {['-top-1.5 -left-1.5', '-top-1.5 -right-1.5', '-bottom-1.5 -left-1.5', '-bottom-1.5 -right-1.5'].map((pos) => (
+                  <span key={pos} className={`absolute ${pos} h-2.5 w-2.5 rounded-full bg-[#00C4CC] border-2 border-white`} />
+                ))}
+              </div>
             </div>
-            <div className="absolute bottom-3 left-3 h-4 w-20 rounded-full bg-[#1F2226]" />
-            <div className="absolute -bottom-2 -right-2 text-4xl">✨</div>
-            {/* selection handles */}
-            <div className="absolute inset-3 border-2 border-[#00C4CC] rounded">
-              {['-top-1 -left-1', '-top-1 -right-1', '-bottom-1 -left-1', '-bottom-1 -right-1'].map((pos) => (
-                <span key={pos} className={`absolute ${pos} h-2.5 w-2.5 rounded-full bg-[#00C4CC] border-2 border-white`} />
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
@@ -124,23 +132,19 @@ const FEATURES = [
   },
   {
     icon: Heart,
-    title: 'Free & open source',
-    text: 'MIT licensed, self-hostable, community-driven. No accounts, no paywalls, no locked premium elements.',
+    title: 'Free, really',
+    text: 'No paywalls, no watermarks and no locked premium elements. Every template and every tool is yours to use.',
   },
 ]
 
-const TEMPLATE_SHOWCASE = [
-  { label: 'Instagram post', from: '#FF5C8A', to: '#FFB84C', icon: Instagram, title: 'MEGA SALE' },
-  { label: 'Story', from: '#B8E986', to: '#7ED957', icon: Instagram, title: 'NEW DROP' },
-  { label: 'Presentation', from: '#FFFFFF', to: '#E8F6F7', icon: Presentation, title: 'Nimbus', dark: true },
-  { label: 'Poster', from: '#FFD166', to: '#FFC93C', icon: Printer, title: 'LIVE MUSIC', dark: true },
-  { label: 'Thumbnail', from: '#0D1117', to: '#161B22', icon: Video, title: 'TOP 10 AI' },
-  { label: 'Logo', from: '#FFFFFF', to: '#F4F5F7', icon: BadgeCheck, title: 'NOVA', dark: true },
-]
+const SHOWCASE = TEMPLATE_CATEGORIES.map((c) => ({ label: c.label, t: firstOf(c.id) })).filter(
+  (x): x is { label: string; t: TemplateDef } => !!x.t,
+)
 
 export function Landing() {
   const goDashboard = useAppStore((s) => s.goDashboard)
-  const { user } = useAuth()
+  const { user, refresh: refreshAuth } = useAuth()
+  const [authOpen, setAuthOpen] = useState(false)
 
   return (
     <div className="min-h-dvh flex flex-col bg-[#0F1015]">
@@ -153,19 +157,18 @@ export function Landing() {
           <div className="hidden md:flex items-center gap-1 text-sm font-medium text-muted-foreground">
             <a href="#features" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Features</a>
             <a href="#templates" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Templates</a>
-            <a href="#opensource" className="px-3 py-2 rounded-lg hover:bg-white/10 hover:text-foreground transition">Open source</a>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer">
-              <Button variant="ghost" size="sm" className="rounded-full gap-1.5">
-                <Github size={16} /> <span className="hidden sm:inline">GitHub</span>
-              </Button>
-            </a>
             {user && (
               <span className="hidden sm:inline text-xs font-medium text-muted-foreground">
                 @{user.username}
               </span>
+            )}
+            {!user && (
+              <Button size="sm" variant="ghost" className="rounded-full px-4 hidden sm:inline-flex" onClick={() => setAuthOpen(true)}>
+                Sign in
+              </Button>
             )}
             <Button size="sm" className="btn-brand-gradient rounded-full px-4" onClick={goDashboard}>
               {user ? 'Back to your designs' : 'Start designing'}
@@ -182,7 +185,7 @@ export function Landing() {
           <div className="absolute -bottom-40 -left-32 h-96 w-96 rounded-full blur-3xl opacity-20 bg-[#00C4CC]" aria-hidden="true" />
           <div className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-28 text-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#16181D] px-4 py-1.5 text-xs font-semibold text-[#B794F6] shadow-sm animate-fade-up">
-              <Sparkles size={14} /> Free forever · No account needed · MIT licensed
+              <Sparkles size={14} /> Free forever · No watermarks · No credit card
             </div>
             <h1 className="mt-6 text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] animate-fade-up delay-100">
               Design anything.
@@ -196,11 +199,6 @@ export function Landing() {
               <Button size="lg" className="btn-brand-gradient rounded-full px-8 text-base h-12 gap-2" onClick={goDashboard}>
                 Start designing — it&apos;s free <ArrowRight size={18} />
               </Button>
-              <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer" className="w-full sm:w-auto">
-                <Button size="lg" variant="outline" className="rounded-full px-8 text-base h-12 gap-2 w-full sm:w-auto">
-                  <Github size={18} /> Star on GitHub
-                </Button>
-              </a>
             </div>
             <div className="mt-14 sm:mt-20 animate-fade-up delay-300">
               <EditorMockup />
@@ -212,7 +210,7 @@ export function Landing() {
         <section className="border-y border-white/10 bg-white/[0.03]">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
             {[
-              ['MIT', 'license'],
+              ['100%', 'free'],
               [String(FONTS.length), 'fonts'],
               ['366', 'templates'],
               ['562+', 'icons'],
@@ -264,24 +262,18 @@ export function Landing() {
             </div>
             <Reveal>
             <div className="mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-              {TEMPLATE_SHOWCASE.map((t) => (
+              {SHOWCASE.map(({ label, t }) => (
                 <button
-                  key={t.label}
+                  key={label}
                   onClick={goDashboard}
                   className="group text-left"
-                  aria-label={`Open ${t.label} templates`}
+                  aria-label={`Open ${label} templates`}
                 >
-                  <div
-                    className="aspect-[4/5] rounded-xl overflow-hidden shadow-sm group-hover:shadow-xl group-hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-3 border border-white/10"
-                    style={{ background: `linear-gradient(140deg, ${t.from}, ${t.to})` }}
-                  >
-                    <t.icon size={22} className={t.dark ? 'text-[#1F2226]' : 'text-white'} />
-                    <div className={`text-sm font-extrabold tracking-wide ${t.dark ? 'text-[#1F2226]' : 'text-white'}`}>
-                      {t.title}
-                    </div>
+                  <div className="aspect-[4/5] rounded-xl border border-white/10 bg-[#0F1015] p-3 group-hover:border-[#7630D7]/50 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/40 transition-all">
+                    <TemplateThumb t={t} className="h-full w-full" />
                   </div>
                   <div className="mt-2 text-sm font-medium text-center group-hover:text-[#B794F6] transition-colors">
-                    {t.label}
+                    {label}
                   </div>
                 </button>
               ))}
@@ -295,58 +287,6 @@ export function Landing() {
           </div>
         </section>
 
-        {/* ── Open source ── */}
-        <section id="opensource" className="mx-auto max-w-7xl px-4 sm:px-6 py-20 sm:py-28">
-          <Reveal>
-          <div className="grid lg:grid-cols-2 gap-10 lg:gap-14 items-center">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#16181D] px-4 py-1.5 text-xs font-semibold text-[#B794F6] shadow-sm">
-                <Star size={14} /> Built in the open
-              </div>
-              <h2 className="mt-5 text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                The design tool that <span className="text-brand-gradient">belongs to you</span>
-              </h2>
-              <p className="mt-5 text-muted-foreground leading-relaxed">
-                Commercial design tools lock your creativity behind subscriptions. Design Studio is
-                built on open-source code, and every design you make
-                is exportable at full quality. Self-host it, fork it, improve it.
-              </p>
-              <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer">
-                  <Button size="lg" className="btn-brand-gradient rounded-full px-8 gap-2 h-12 w-full sm:w-auto">
-                    <Github size={18} /> View the source
-                  </Button>
-                </a>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="rounded-full px-8 h-12 w-full sm:w-auto"
-                  onClick={goDashboard}
-                >
-                  Try it now
-                </Button>
-              </div>
-            </div>
-            {/* terminal framed like the editor mockup above — same window-chrome motif */}
-            <div className="rounded-2xl border border-white/10 bg-[#16181D] shadow-2xl shadow-black/50 overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-2.5 bg-[#22242C] border-b border-white/10">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#FF5C8A]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#FFD166]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#34C77B]" />
-                <span className="ml-2 text-xs font-medium text-muted-foreground">terminal — design-studio</span>
-              </div>
-              <div className="font-mono text-xs sm:text-sm leading-relaxed bg-[#17181D] p-5 overflow-x-auto">
-                <div className="text-white/40"># clone &amp; run your own Canva alternative</div>
-                <div><span className="text-[#FF5C8A]">$</span> <span className="text-white/90">git clone https://github.com/mir-ashiq/canvix</span></div>
-                <div><span className="text-[#FF5C8A]">$</span> <span className="text-white/90">cd canvix &amp;&amp; bun install</span></div>
-                <div><span className="text-[#FF5C8A]">$</span> <span className="text-white/90">bun run db:push &amp;&amp; bun run db:seed</span></div>
-                <div><span className="text-[#FF5C8A]">$</span> <span className="text-white/90">bun run dev</span></div>
-                <div className="mt-3 text-[#34C77B]">✓ ready on http://localhost:3000</div>
-              </div>
-            </div>
-          </div>
-          </Reveal>
-        </section>
       </main>
 
       {/* ── Footer ── */}
@@ -354,19 +294,19 @@ export function Landing() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Logo size={24} />
-            <span className="text-sm text-muted-foreground">
-              © 2026 Design Studio · Built on Canvix (MIT License)
-            </span>
+            <span className="text-sm text-muted-foreground">© 2026 Design Studio</span>
           </div>
           <div className="flex items-center gap-5 text-sm text-muted-foreground">
-            <a href="https://github.com/mir-ashiq/canvix" target="_blank" rel="noreferrer" className="hover:text-foreground transition-colors inline-flex items-center gap-1.5">
-              <Github size={15} /> GitHub
-            </a>
             <a href="#features" className="hover:text-foreground transition-colors">Features</a>
             <a href="#templates" className="hover:text-foreground transition-colors">Templates</a>
           </div>
         </div>
+        <div className="border-t border-white/5 py-3 text-center">
+          <span className="text-[11px] text-muted-foreground/50">Built on Canvix · MIT License</span>
+        </div>
       </footer>
+
+      <AuthDialog open={authOpen} onOpenChange={setAuthOpen} onAuthed={() => void refreshAuth()} />
     </div>
   )
 }
