@@ -137,9 +137,10 @@ const FEATURES = [
   },
 ]
 
-const SHOWCASE = TEMPLATE_CATEGORIES.map((c) => ({ label: c.label, t: firstOf(c.id) })).filter(
-  (x): x is { label: string; t: TemplateDef } => !!x.t,
-)
+const SHOWCASE: { label: string; t: TemplateDef }[] = TEMPLATE_CATEGORIES.flatMap((c) => {
+  const t = firstOf(c.id)
+  return t ? [{ label: c.label, t }] : []
+})
 
 export function Landing() {
   const goDashboard = useAppStore((s) => s.goDashboard)
