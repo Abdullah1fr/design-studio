@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Link2, MousePointerClick, Music, Play, Volume2, X } from 'lucide-react'
 import { useEditorStore, currentPageData } from '@/store/editor-store'
 import type { AnyElement, AudioElement, ElementAction } from '@/lib/types'
@@ -16,8 +17,11 @@ import { ToolbarPopover, SliderRow } from './popover-kit'
 export function ActionPopover({ el, ids }: { el: AnyElement; ids: string[] }) {
   const update = useEditorStore((s) => s.updateElements)
   const updateLive = useEditorStore((s) => s.updateElementsLive)
-  const audios = useEditorStore((s) =>
-    currentPageData(s).elements.filter((e): e is AudioElement => e.type === 'audio'),
+  // useShallow: .filter() returns a NEW array on every call, which makes a
+  // plain selector look "changed" each render (React error #185 — infinite
+  // update loop). useShallow compares the array's contents instead.
+  const audios = useEditorStore(
+    useShallow((s) => currentPageData(s).elements.filter((e): e is AudioElement => e.type === 'audio')),
   )
   const action = el.action
   const [tab, setTab] = useState<'none' | 'sound' | 'link'>(action?.kind ?? 'none')
